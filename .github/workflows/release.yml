@@ -6,10 +6,26 @@ on:
 permissions:
   contents: write
 jobs:
-  release:
+  construir:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --no-audit --no-fund --ignore-scripts
+      - run: python build.py
+        env:
+          REQUIRE_OCR: '1'
+      - run: |
+          sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
+          pip install playwright==1.55.0 pypdf pikepdf reportlab pillow cryptography
+          playwright install --with-deps chromium
+      - run: python test/ocr_y_web.py
+      - run: python test/features.py
       - name: Crear el lanzamiento si la versión es nueva
         env:
           GH_TOKEN: ${{ github.token }}
@@ -18,5 +34,23 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "$TAG ya existe"
           else
-            gh release create "$TAG" EditorPDF.html --target "$GITHUB_SHA" --title "Editor PDF $TAG" --notes "Descarga EditorPDF.html y ábrelo con Edge o Chrome."
+            gh release create "$TAG" EditorPDF.html --target "$GITHUB_SHA" --title "Editor PDF $TAG" --notes-file NOTAS.md
           fi
+      - name: Preparar la versión web
+        run: |
+          mkdir sitio && cp web/* sitio/ && cp EditorPDF.html sitio/index.html && cp EditorPDF.html sitio/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sitio
+  pages:
+    needs: construir
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

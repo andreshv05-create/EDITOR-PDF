@@ -6,11 +6,15 @@ Editor de PDF en un solo archivo HTML. Se abre con doble clic en Edge o Chrome; 
 
 En [Releases](https://github.com/andreshv05-create/EDITOR-PDF/releases/latest), descarga `EditorPDF.html`.
 
-El editor avisa cuando hay una versión nueva (requiere que este repositorio sea público). El OCR necesita internet.
+El editor descargado avisa cuando hay una versión nueva.
+
+## Instalar como aplicación
+
+Abre https://andreshv05-create.github.io/EDITOR-PDF/ en Edge o Chrome y pulsa **Instalar app**. Se actualiza sola y funciona sin internet después de la primera carga.
 
 ## Funciones
 
-Unir y ordenar páginas, editar y agregar texto, OCR, resaltar, dibujar, censurar, firma, imágenes, formularios, numeración y marca de agua.
+Unir, ordenar y dividir páginas; editar y agregar texto; OCR sin internet; buscar; resaltar, dibujar y censurar; firmas y sellos; formularios; numeración y marca de agua; comprimir, exportar y proteger con contraseña; enderezar escaneos.
 
 ## Publicar una versión nueva
 

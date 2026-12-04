@@ -118,6 +118,7 @@ async function openFiles(files, replace) {
   sel = null;
   if (replace) fit(false);
   refresh();
+  if (replace) $('#view').scrollTop = $('#thumbs').scrollTop = 0;
   status(`${pages.length} página(s).`);
 }
 
@@ -177,7 +178,8 @@ function annNode(a) {
   const box = { x: a.x, y: a.y, width: a.w, height: a.h };
   if (a.type === 'text') {
     if (a.bg) el('rect', { x: a.bg.x, y: a.bg.y, width: a.bg.w, height: a.bg.h, fill: a.bg.color ?? '#fff' }, g);
-    const t = el('text', { fill: a.color, 'font-size': a.size, 'font-family': 'Helvetica, Arial, sans-serif' }, g);
+    const t = el('text', { fill: a.color, 'font-size': a.size, 'font-family': (FONTS[a.font] ?? FONTS.helv).css,
+      'font-weight': a.bold ? 'bold' : 'normal', 'font-style': a.italic ? 'italic' : 'normal' }, g);
     t.style.whiteSpace = 'pre';
     a.text.split('\n').forEach((line, i) => el('tspan', { x: a.x, y: a.y + a.size * (0.85 + i * 1.2) }, t).textContent = line || ' ');
   } else if (a.type === 'highlight') el('rect', { ...box, fill: '#ffe500', style: 'mix-blend-mode:multiply' }, g);
@@ -212,6 +214,16 @@ function drawOverlay(pageEl) {
     }
   }
   $('#bDel').disabled = sel === null;
+  drawThumb(p);
+  drawFound(p, svg);
+}
+function drawThumb(p, t = $(`.th[data-id="${p.id}"]`)) {
+  const svg = t?.querySelector('svg');
+  if (!svg) return;
+  const vp = viewport(p, 1);
+  svg.setAttribute('viewBox', `0 0 ${vp.width} ${vp.height}`);
+  svg.innerHTML = '';
+  for (const a of p.anns) el('g', { transform: `matrix(${mul(vp.transform, a.m).join(' ')})` }, svg).appendChild(annNode(a));
 }
 const drawAll = () => $$('.page').forEach(drawOverlay);
 
@@ -234,13 +246,16 @@ function refresh() {
     t.className = 'th' + (p.id === cur ? ' sel' : ''); t.dataset.id = p.id; t.draggable = true;
     const tv = viewport(p, 1), c = document.createElement('canvas');
     c.width = 130; c.height = Math.round(130 * tv.height / tv.width);
-    t.append(c, Object.assign(document.createElement('div'), { textContent: i + 1 }));
-    thumbs.appendChild(t); observer.observe(t);
+    const wrap = document.createElement('div');
+    wrap.className = 'mini';
+    wrap.append(c, document.createElementNS(NS, 'svg'));
+    t.append(wrap, Object.assign(document.createElement('div'), { textContent: i + 1 }));
+    thumbs.appendChild(t); drawThumb(p, t); observer.observe(t);
   });
   $('#view').scrollTop = top; $('#thumbs').scrollTop = ttop;
   $('#empty').hidden = pages.length > 0;
   $('#zLabel').textContent = Math.round(scale * 100) + '%';
-  for (const b of ['#bSave', '#bForm', '#bNums', '#bMark', '#bOcr']) $(b).disabled = !pages.length;
+  for (const b of ['#bSave', '#bForm', '#bNums', '#bMark', '#bOcr', '#bSaveAs', '#bSplit', '#bExport', '#bScan']) $(b).disabled = !pages.length;
   $('#bUndo').disabled = !undo.length; $('#bRedo').disabled = !redo.length;
 }
 function setCurrent(id, scroll) {
@@ -273,10 +288,17 @@ async function textItems(p) {
   const pg = await sources.get(p.src).doc.getPage(p.index + 1);
   const tc = await pg.getTextContent();
   const vp = viewport(p, 1);
+  const face = name => {
+    let real = '';
+    try { if (pg.commonObjs.has(name)) real = pg.commonObjs.get(name)?.name ?? ''; } catch {}
+    const family = tc.styles[name]?.fontFamily;
+    return { font: /courier|mono/i.test(real) || family === 'monospace' ? 'cour' : /times|georgia|roman/i.test(real) || family === 'serif' ? 'times' : 'helv',
+      bold: /bold|black|heavy/i.test(real), italic: /italic|oblique/i.test(real) };
+  };
   return tc.items.filter(i => i.str.trim()).map(i => {
     const t = mul(vp.transform, i.transform);
     const size = Math.hypot(t[2], t[3]), ang = Math.atan2(t[1], t[0]);
-    return { str: i.str, x: t[4], y: t[5], w: i.width, size, ang };
+    return { str: i.str, x: t[4], y: t[5], w: i.width, size, ang, ...face(i.fontName) };
   }).filter(i => Math.abs(i.ang) < .02);   // solo texto horizontal en pantalla
 }
 // color del papel y de la tinta alrededor de una línea, para que la corrección se note menos
@@ -299,15 +321,15 @@ function sampleColors(canvas, box, s) {
 }
 
 async function editLine(p, it) {
-  const text = await askText('Editar texto (déjalo vacío para borrarlo)', it.str);
-  if (text === null || text === it.str) return;
-  const bg = { x: it.x - 1.5, y: it.y - it.size * .92, w: it.w + 3, h: it.size * 1.22 };
   let colors = { paper: '#ffffff', ink: '#000000' };
+  const bg = { x: it.x - 1.5, y: it.y - it.size * .92, w: it.w + 3, h: it.size * 1.22 };
   try { colors = sampleColors(await renderFull(p, 2), bg, 2); } catch (e) { console.warn(e); }
+  const before = { text: it.str, size: Math.round(it.size * 10) / 10, color: colors.ink, font: it.font ?? 'helv', bold: !!it.bold, italic: !!it.italic };
+  const r = await askRich('Editar texto (déjalo vacío para borrarlo)', before);
+  if (!r || JSON.stringify(r) === JSON.stringify(before)) return;
   commit();
   bg.color = colors.paper;
-  p.anns.push({ id: nid(), type: 'text', m: inverse(viewport(p, 1).transform), text, size: Math.round(it.size * 10) / 10,
-    color: colors.ink, x: it.x, y: it.y - it.size * .85, bg });
+  p.anns.push({ id: nid(), type: 'text', m: inverse(viewport(p, 1).transform), ...r, x: it.x, y: it.y - r.size * .85, bg });
   refresh(); setTool('edit');
 }
 
@@ -346,6 +368,7 @@ async function getWorker(lang) {
   if (!window.Tesseract) await loadScript(OCR_URL);
   await ocrWorker?.terminate(); ocrWorker = null;
   ocrWorker = await Tesseract.createWorker(lang, 1, {
+    ...offlineOcr(),
     logger: m => { if (m.status === 'recognizing text') status(`${ocrLabel} ${Math.round(m.progress * 100)}%`); }
   });
   ocrLang = lang;
@@ -368,7 +391,7 @@ async function runOcr() {
   const b = await dialog('Reconocer texto (OCR)', `
     <p><label>Páginas <select id="oScope"><option value="one">Solo la página actual</option><option value="all">Todas las que no tengan texto</option></select></label></p>
     <p><label>Idioma <select id="oLang"><option value="spa">Español</option><option value="eng">Inglés</option><option value="spa+eng">Español e inglés</option></select></label></p>
-    <p style="color:var(--mut);max-width:420px">La primera vez se necesita internet para descargar el motor. Tu documento no se envía a ningún lado.</p>`);
+    <p style="color:var(--mut);max-width:420px">${document.getElementById('ocr-core') ? 'Funciona sin internet.' : 'Se necesita internet para descargar el motor.'} Tu documento no se envía a ningún lado.</p>`);
   if (!b) return;
   const lang = b.querySelector('#oLang').value, all = b.querySelector('#oScope').value === 'all';
   let targets = pages.filter(p => p.id === cur);
@@ -457,11 +480,12 @@ $('#pages').addEventListener('pointerdown', async e => {
     return;
   } else if (tool === 'text') {
     e.preventDefault();
-    const text = await askText('Texto nuevo');
-    if (!text) return;
-    commit();
     const o = opts();
-    const a = { id: nid(), type: 'text', m: inverse(vp.transform), text, size: o.size, color: o.color, x: vx, y: vy };
+    const r = await askRich('Texto nuevo', { text: '', size: o.size, color: o.color, ...lastFont });
+    if (!r?.text) return;
+    commit();
+    lastFont = { font: r.font, bold: r.bold, italic: r.italic };
+    const a = { id: nid(), type: 'text', m: inverse(vp.transform), ...r, x: vx, y: vy };
     p.anns.push(a); setTool('select'); sel = a.id; refresh();
     return;
   } else {
@@ -511,9 +535,11 @@ $('#pages').addEventListener('dblclick', async e => {
   if (!hit || !d || tool !== 'select') return;
   const a = page(+d.dataset.id).anns.find(x => x.id === +hit.dataset.a);
   if (a?.type !== 'text') return;
-  const text = await askText('Editar texto', a.text);
-  if (text === null) return;
-  commit(); a.text = text; refresh();
+  const r = await askRich('Editar texto', { text: a.text, size: a.size, color: a.color, font: a.font ?? 'helv', bold: !!a.bold, italic: !!a.italic });
+  if (!r) return;
+  commit();
+  if (a.bg) a.y += (a.size - r.size) * .85;   // conserva la línea base
+  Object.assign(a, r); refresh();
 });
 
 function deleteSel() {
@@ -536,23 +562,6 @@ async function placeImage(file, width) {
   setTool('image'); pendingImage = { id, width };
   status('Haz clic en la página donde quieres colocarla. Luego puedes moverla o cambiar su tamaño.');
 }
-async function signature() {
-  let used = false;
-  const b = await dialog('Dibuja tu firma', '<canvas id="sigPad" width="600" height="220"></canvas><div><button type="button" id="sigClear">Limpiar</button></div>', el => {
-    const c = el.querySelector('#sigPad'), x = c.getContext('2d');
-    let on = false;
-    x.lineWidth = 3; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#10245c';
-    const pt = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
-    c.onpointerdown = e => { on = true; c.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...pt(e)); };
-    c.onpointermove = e => { if (on) { x.lineTo(...pt(e)); x.stroke(); used = true; } };
-    c.onpointerup = () => on = false;
-    el.querySelector('#sigClear').onclick = () => { x.clearRect(0, 0, c.width, c.height); used = false; };
-  });
-  if (!b || !used) return;
-  const blob = await new Promise(r => b.querySelector('#sigPad').toBlob(r, 'image/png'));
-  await placeImage(new File([blob], 'firma.png', { type: 'image/png' }), 180);
-}
-
 /* ---------- páginas ---------- */
 function pageAction(act) {
   const i = pages.findIndex(p => p.id === cur);
@@ -728,11 +737,17 @@ async function renderFull(p, s) {
   await task.destroy();
   return c;
 }
-const flatten = async p => (await renderFull(p, 200 / 72)).toDataURL('image/jpeg', .92);
+const flatten = async (p, dpi = 200, q = .92) => (await renderFull(p, dpi / 72)).toDataURL('image/jpeg', q);
 
-async function buildPdf(list, inner = false) {
+async function buildPdf(list, inner = false, small = null) {
   const out = await PDFDocument.create();
   const font = await out.embedFont(StandardFonts.Helvetica);
+  const fonts = new Map();
+  const fontFor = async a => {
+    const f = FONTS[a.font] ?? FONTS.helv, name = f.pdf[(a.bold ? 1 : 0) + (a.italic ? 2 : 0)];
+    if (!fonts.has(name)) fonts.set(name, name === 'Helvetica' ? font : await out.embedFont(StandardFonts[name]));
+    return fonts.get(name);
+  };
   const loaded = new Map(), embedded = new Map();
   // Si un PDF tiene alguna censura, TODAS sus páginas se guardan como imagen:
   // las páginas de un PDF pueden compartir objetos y arrastrar lo censurado.
@@ -743,7 +758,7 @@ async function buildPdf(list, inner = false) {
   // copiar en bloque por origen para no duplicar fuentes ni imágenes
   const copies = new Map();
   for (const [id, s] of sources) {
-    const mine = list.filter(p => p.src === id && !flat(p) && !locked(p));
+    const mine = small ? [] : list.filter(p => p.src === id && !flat(p) && !locked(p));
     if (!mine.length) continue;
     if (!loaded.has(id)) loaded.set(id, await PDFDocument.load(s.bytes));
     const got = await out.copyPages(loaded.get(id), mine.map(p => p.index));
@@ -752,9 +767,11 @@ async function buildPdf(list, inner = false) {
 
   for (const [n, p] of list.entries()) {
     if (!inner) status(`Generando página ${n + 1} de ${list.length}…`);
-    if (flat(p)) {
-      const v = viewport(p, 1);
-      out.addPage([v.width, v.height]).drawImage(await out.embedJpg(await flatten(p)), { x: 0, y: 0, width: v.width, height: v.height });
+    if (flat(p) || small) {
+      const v = viewport(p, 1), sheet = out.addPage([v.width, v.height]);
+      sheet.drawImage(await out.embedJpg(await flatten(p, small?.dpi, small?.q)), { x: 0, y: 0, width: v.width, height: v.height });
+      // al comprimir se conserva el texto buscable, salvo en documentos con censura
+      if (small && !flat(p)) await drawSearchLayer(sheet, p, font);
       continue;
     }
     const [x0, y0, x1, y1] = p.view;
@@ -781,8 +798,9 @@ async function buildPdf(list, inner = false) {
       const box = () => ({ x: a.x, y: -(a.y + a.h), width: a.w, height: a.h });
       if (a.type === 'text') {
         if (a.bg) pg.drawRectangle({ x: a.bg.x, y: -(a.bg.y + a.bg.h), width: a.bg.w, height: a.bg.h, color: color(a.bg.color ?? '#ffffff') });
+        const face = await fontFor(a);
         clean(a.text).split('\n').forEach((line, i) => pg.drawText(line, { x: a.x, y: -(a.y + a.size * (0.85 + i * 1.2)),
-          size: a.size, font, color: color(a.color), opacity: a.opacity ?? 1 }));
+          size: a.size, font: face, color: color(a.color), opacity: a.opacity ?? 1 }));
       } else if (a.type === 'highlight') pg.drawRectangle({ ...box(), color: color('#ffe500'), blendMode: BlendMode.Multiply });
       else if (a.type === 'white') pg.drawRectangle({ ...box(), color: rgb(1, 1, 1) });
       else if (a.type === 'rect') pg.drawRectangle({ ...box(), borderColor: color(a.color), borderWidth: a.width });
@@ -805,11 +823,19 @@ async function buildPdf(list, inner = false) {
   return out.save();
 }
 
-async function save(list = pages, name = fileName + '_editado.pdf') {
+async function save(list = pages, name = fileName + '_editado.pdf', { small = null, password = '' } = {}) {
   if (!list.length) return;
   try {
     replaced = 0;
-    const bytes = await buildPdf(list);
+    let bytes = await buildPdf(list, false, small);
+    if (small) {
+      const normal = await buildPdf(list);
+      if (normal.length <= bytes.length) {
+        bytes = normal;
+        alert('Comprimir no reducía el tamaño, así que se guarda la versión normal (' + sizeText(normal.length) + ').');
+      } else status(`Comprimido: ${sizeText(normal.length)} → ${sizeText(bytes.length)}`);
+    }
+    if (password) bytes = await protect(bytes, password);
     if (window.showSaveFilePicker) {
       try {
         const h = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] });
@@ -821,7 +847,7 @@ async function save(list = pages, name = fileName + '_editado.pdf') {
       }
     } else download(bytes, name);
     if (list === pages) dirty = false;
-    status('Guardado: ' + name + (replaced ? ` — ${replaced} carácter(es) no compatibles se cambiaron por "?".` : ''));
+    status('Guardado: ' + name + ' (' + sizeText(bytes.length) + ')' + (replaced ? ` — ${replaced} carácter(es) no compatibles se cambiaron por "?".` : ''));
   } catch (e) { console.error(e); alert('No se pudo guardar: ' + e.message); status('Error al guardar.'); }
 }
 function download(bytes, name) {
@@ -839,7 +865,6 @@ $('#bAdd').onclick = () => pick(false);
 $('#fOpen').onchange = async e => { await openFiles(e.target.files, replaceOnPick); e.target.value = ''; };
 $('#bImg').onclick = () => pages.length && $('#fImg').click();
 $('#fImg').onchange = async e => { if (e.target.files[0]) await placeImage(e.target.files[0], 220).catch(err => alert(err.message)); e.target.value = ''; };
-$('#bSign').onclick = () => pages.length && signature();
 $('#bSave').onclick = () => save();
 $('#bUndo').onclick = () => history(undo, redo);
 $('#bRedo').onclick = () => history(redo, undo);
@@ -880,6 +905,7 @@ const VERSION = '__VERSION__', REPO = 'andreshv05-create/EDITOR-PDF';
 const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 async function checkUpdate() {
   $('#version').textContent = 'v' + VERSION;
+  if (location.protocol.startsWith('http')) return;   // la versión web se actualiza sola
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
     if (!r.ok) return;   // sin lanzamientos o repositorio privado

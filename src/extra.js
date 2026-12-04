@@ -1,0 +1,450 @@
+
+/* ===================== v1.1 ===================== */
+var FONTS, lastFont;
+FONTS = {
+  helv: { label: 'Arial / Helvetica', css: 'Helvetica, Arial, sans-serif', pdf: ['Helvetica', 'HelveticaBold', 'HelveticaOblique', 'HelveticaBoldOblique'] },
+  times: { label: 'Times', css: '"Times New Roman", Times, serif', pdf: ['TimesRoman', 'TimesRomanBold', 'TimesRomanItalic', 'TimesRomanBoldItalic'] },
+  cour: { label: 'Courier', css: '"Courier New", Courier, monospace', pdf: ['Courier', 'CourierBold', 'CourierOblique', 'CourierBoldOblique'] },
+};
+lastFont = { font: 'helv', bold: false, italic: false };
+const sizeText = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+
+async function askRich(title, v) {
+  const b = await dialog(title, `<textarea id="t">${esc(v.text)}</textarea>
+    <p style="display:flex;gap:10px;flex-wrap:wrap">
+      <select id="rf">${Object.entries(FONTS).map(([k, f]) => `<option value="${k}" ${k === v.font ? 'selected' : ''}>${f.label}</option>`).join('')}</select>
+      <label><input type="checkbox" id="rb" ${v.bold ? 'checked' : ''}><b>Negrita</b></label>
+      <label><input type="checkbox" id="ri" ${v.italic ? 'checked' : ''}><i>Cursiva</i></label>
+      <label>Tamaño <input type="number" id="rs" min="4" max="200" step="0.1" value="${v.size}"></label>
+      <label>Color <input type="color" id="rc" value="${v.color}"></label></p>`, el => el.querySelector('#t').focus());
+  const q = id => b.querySelector(id);
+  return b && { text: q('#t').value, size: +q('#rs').value || v.size, color: q('#rc').value, font: q('#rf').value, bold: q('#rb').checked, italic: q('#ri').checked };
+}
+
+// mover la selección con las flechas (Mayús = pasos de 10)
+document.addEventListener('keydown', e => {
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!d || sel === null || $('#dlg').open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  const p = pages.find(p => p.anns.some(a => a.id === sel));
+  if (!p) return;
+  e.preventDefault();
+  if (!e.repeat) commit();
+  const a = p.anns.find(a => a.id === sel), k = e.shiftKey ? 10 : 1;
+  // el desplazamiento es el que se ve en pantalla, aunque la página esté girada
+  const inv = inverse(mul(viewport(p, 1).transform, a.m));
+  const dx = (inv[0] * d[0] + inv[2] * d[1]) * k, dy = (inv[1] * d[0] + inv[3] * d[1]) * k;
+  if (a.pts) a.pts = a.pts.map(q => [q[0] + dx, q[1] + dy]); else { a.x += dx; a.y += dy; }
+  drawAll();
+});
+
+/* ---------- texto visible de una página ---------- */
+// líneas de texto del PDF/OCR que no estén tapadas o censuradas
+async function visibleItems(p) {
+  const vt = viewport(p, 1).transform;
+  const hidden = p.anns.filter(a => a.bg || a.type === 'white' || a.type === 'redact')
+    .map(a => ({ box: a.bg ?? a, inv: inverse(mul(vt, a.m)), all: a.type === 'redact' }));
+  return (await textItems(p)).filter(it => !hidden.some(({ box, inv, all }) => {
+    const pts = all ? [0, .1, .25, .4, .5, .6, .75, .9, 1].map(f => it.x + it.w * f) : [it.x + it.w / 2];
+    return pts.some(px => { const [x, y] = apply(inv, px, it.y - it.size * .3); return x > box.x && x < box.x + box.w && y > box.y && y < box.y + box.h; });
+  }));
+}
+// texto de la página más los textos agregados
+async function pageText(p) {
+  const vt = viewport(p, 1).transform;
+  const items = (await visibleItems(p)).map(i => ({ str: i.str, x: i.x, y: i.y }));
+  for (const a of p.anns.filter(a => a.type === 'text' && !a.role)) {
+    const m = mul(vt, a.m);
+    a.text.split('\n').forEach((str, n) => { const [x, y] = apply(m, a.x, a.y + a.size * (.85 + n * 1.2)); items.push({ str, x, y }); });
+  }
+  items.sort((a, b) => Math.abs(a.y - b.y) > 4 ? a.y - b.y : a.x - b.x);
+  let out = '', last = null;
+  for (const i of items) { out += last === null ? '' : Math.abs(i.y - last) > 4 ? '\n' : ' '; out += i.str; last = i.y; }
+  return out;
+}
+async function drawSearchLayer(sheet, p, font) {
+  if (p.anns.some(a => a.type === 'redact')) return;
+  const v = viewport(p, 1), count = replaced;
+  const added = [];
+  const vt = v.transform;
+  for (const a of p.anns.filter(a => a.type === 'text')) {
+    const m = mul(vt, a.m);
+    if (Math.abs(m[1]) > .01) continue;
+    a.text.split('\n').forEach((str, n) => {
+      const [x, y] = apply(m, a.x, a.y + a.size * (.85 + n * 1.2));
+      added.push({ str, x, y, w: font.widthOfTextAtSize(clean(str), a.size) });
+    });
+  }
+  for (const i of [...await visibleItems(p), ...added]) {
+    const text = clean(i.str);
+    if (!text.trim() || i.w <= 0) continue;
+    sheet.drawText(text, { x: i.x, y: v.height - i.y, size: Math.max(1, i.w / font.widthOfTextAtSize(text, 1)), font, opacity: 0 });
+  }
+  replaced = count;
+}
+
+/* ---------- buscar ---------- */
+var found = [], foundAt = -1;
+let foundQuery = '';
+const fold = s => [...s].map(c => c.normalize('NFD')[0].toLowerCase()).join('');
+function drawFound(p, svg) {
+  const f = found?.[foundAt];
+  if (f && f.page === p.id && f.rot === totalRot(p)) el('rect', { class: 'found', x: f.x, y: f.y, width: f.w, height: f.h }, svg);
+}
+async function search(step) {
+  const q = fold($('#find').value.trim());
+  const key = q + '|' + snap().length + '|' + pages.map(p => p.id + ':' + totalRot(p)).join();
+  if (key !== foundQuery) {
+    foundQuery = key; found = []; foundAt = -1;
+    if (q) for (const p of pages) for (const it of await visibleItems(p)) {
+      const text = fold(it.str);
+      for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + q.length))
+        found.push({ page: p.id, rot: totalRot(p), x: it.x + it.w * i / text.length, y: it.y - it.size * .9, w: it.w * q.length / text.length, h: it.size * 1.15 });
+    }
+  }
+  if (found.length) foundAt = foundAt < 0 ? 0 : (foundAt + step + found.length) % found.length;
+  $('#findCount').textContent = !q ? '' : found.length ? `${foundAt + 1}/${found.length}` : '0';
+  if (q && !found.length) status('Sin resultados. Si es un escaneo, pasa primero el OCR.');
+  drawAll();
+  if (found.length) {
+    setCurrent(found[foundAt].page, false);
+    $(`.page[data-id="${found[foundAt].page}"] .found`)?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }
+}
+$('#find').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(e.shiftKey ? -1 : 1); } });
+$('#find').addEventListener('input', () => { if (!$('#find').value) search(0); });
+$('#findNext').onclick = () => search(1);
+$('#findPrev').onclick = () => search(-1);
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#find').select(); } });
+
+/* ---------- firmas y sellos guardados ---------- */
+const STORE = 'editorpdf.sellos';
+const loadStamps = () => { try { return JSON.parse(localStorage.getItem(STORE)) ?? []; } catch { return []; } };
+function storeStamps(list) {
+  try { localStorage.setItem(STORE, JSON.stringify(list)); return true; }
+  catch { alert('El navegador no permitió guardar (puede estar lleno o en modo privado).'); return false; }
+}
+function textStamp(label, withDate, ink) {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  const date = withDate ? new Date().toLocaleDateString('es-MX') : '';
+  x.font = 'bold 72px Arial';
+  c.width = Math.ceil(Math.max(x.measureText(label).width, 320) + 70); c.height = date ? 180 : 125;
+  x.strokeStyle = x.fillStyle = ink; x.lineWidth = 9; x.strokeRect(8, 8, c.width - 16, c.height - 16);
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'bold 72px Arial';
+  x.fillText(label, c.width / 2, 66);
+  if (date) { x.font = '40px Arial'; x.fillText(date, c.width / 2, 136); }
+  return c.toDataURL('image/png');
+}
+const dataFile = async url => new File([await (await fetch(url)).blob()], 'sello.png', { type: 'image/png' });
+async function drawSignature() {
+  let used = false;
+  const b = await dialog('Dibuja tu firma', '<canvas id="sigPad" width="600" height="220"></canvas><div><button type="button" id="sigClear">Limpiar</button> <label><input type="checkbox" id="sigKeep"> Guardarla en este navegador</label></div>', el => {
+    const c = el.querySelector('#sigPad'), x = c.getContext('2d');
+    let on = false;
+    x.lineWidth = 3; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#10245c';
+    const pt = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+    c.onpointerdown = e => { on = true; c.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...pt(e)); };
+    c.onpointermove = e => { if (on) { x.lineTo(...pt(e)); x.stroke(); used = true; } };
+    c.onpointerup = () => on = false;
+    el.querySelector('#sigClear').onclick = () => { x.clearRect(0, 0, c.width, c.height); used = false; };
+  });
+  if (!b || !used) return;
+  const url = b.querySelector('#sigPad').toDataURL('image/png');
+  if (b.querySelector('#sigKeep').checked) storeStamps([...loadStamps(), { url, w: 180 }]);
+  await placeImage(await dataFile(url), 180);
+}
+async function stampsDialog() {
+  let action = null;
+  const paint = el => {
+    const list = loadStamps();
+    el.querySelector('.stamps').innerHTML = list.map((s, i) => `<div><img src="${esc(s.url)}" alt=""><button type="button" data-use="${i}">Usar</button> <button type="button" data-rm="${i}">Quitar</button></div>`).join('')
+      || '<span style="color:var(--mut)">Aún no hay firmas ni sellos guardados.</span>';
+  };
+  await dialog('Firmas y sellos', `<div class="stamps"></div>
+    <p><button type="button" data-new="draw">Dibujar firma</button> <button type="button" data-new="file">Cargar imagen (firma o sello)</button></p>
+    <p style="display:flex;gap:8px;flex-wrap:wrap">
+      <input id="sText" list="sList" value="PAGADO" maxlength="30"><datalist id="sList"><option>PAGADO</option><option>RECIBIDO</option><option>AUTORIZADO</option><option>CANCELADO</option><option>COPIA</option></datalist>
+      <input type="color" id="sColor" value="#c81e1e"><label><input type="checkbox" id="sDate" checked> con fecha de hoy</label>
+      <button type="button" data-new="text">Poner sello</button> <button type="button" data-new="keep">Guardar sello</button></p>`, el => {
+    paint(el);
+    el.onclick = e => {
+      const t = e.target.closest('button');
+      if (!t) return;
+      const d = t.dataset, make = () => textStamp(el.querySelector('#sText').value.trim() || 'SELLO', el.querySelector('#sDate').checked, el.querySelector('#sColor').value);
+      if (d.rm !== undefined) { const list = loadStamps(); list.splice(+d.rm, 1); storeStamps(list); return paint(el); }
+      if (d.new === 'keep') { storeStamps([...loadStamps(), { url: make(), w: 160 }]); return paint(el); }
+      if (d.use !== undefined) action = loadStamps()[+d.use];
+      else if (d.new === 'text') action = { url: make(), w: 160 };
+      else action = { kind: d.new };
+      $('#dlg').close('cancel');
+    };
+  });
+  $('#dBody').onclick = null;
+  if (!action) return;
+  if (action.kind === 'draw') return drawSignature();
+  if (action.kind === 'file') {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+    input.onchange = async () => {
+      if (!input.files[0]) return;
+      const id = await addImage(input.files[0]), url = images.get(id).url;
+      storeStamps([...loadStamps(), { url, w: 160 }]);
+      await placeImage(await dataFile(url), 160);
+    };
+    return input.click();
+  }
+  await placeImage(await dataFile(action.url), action.w);
+}
+$('#bSign').onclick = () => pages.length && stampsDialog().catch(e => alert(e.message));
+
+/* ---------- guardar con opciones ---------- */
+async function saveOptions() {
+  const b = await dialog('Guardar con opciones', `
+    <p><label>Comprimir <select id="oc"><option value="">No</option><option value="150,.75">Ligero (se ve muy bien)</option><option value="110,.6">Medio</option><option value="85,.5">Fuerte (para correo)</option></select></label></p>
+    <p style="color:var(--mut);max-width:420px">Al comprimir, cada página se guarda como imagen; se conserva la búsqueda de texto horizontal.</p>
+    <p><label>Contraseña <input type="password" id="pw1" autocomplete="new-password"></label></p>
+    <p><label>Repetir <input type="password" id="pw2" autocomplete="new-password"></label></p>
+    <p style="color:var(--mut)">Déjala vacía para no proteger. Si la olvidas no se puede recuperar.</p>`);
+  if (!b) return;
+  const level = b.querySelector('#oc').value, password = b.querySelector('#pw1').value;
+  if (password !== b.querySelector('#pw2').value) return alert('Las contraseñas no coinciden. No se guardó.');
+  const [dpi, q] = level.split(',').map(Number);
+  await save(pages, fileName + (password ? '_protegido.pdf' : level ? '_comprimido.pdf' : '_editado.pdf'), { small: level ? { dpi, q } : null, password });
+}
+$('#bSaveAs').onclick = saveOptions;
+
+/* ---------- contraseña: AES-256 (PDF 2.0, revisión 6) ---------- */
+const join = (...a) => { const out = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { out.set(x, i); i += x.length; } return out; };
+const random = n => crypto.getRandomValues(new Uint8Array(n));
+const hex = a => Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+const aesKey = (raw) => crypto.subtle.importKey('raw', raw, 'AES-CBC', false, ['encrypt']);
+const cbc = async (key, iv, data) => new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, key, data));
+async function cbcRaw(raw, iv, data) { return (await cbc(await aesKey(raw), iv, data)).slice(0, data.length); }   // datos múltiplos de 16
+async function hardHash(pw, salt, extra) {
+  let k = new Uint8Array(await crypto.subtle.digest('SHA-256', join(pw, salt, extra)));
+  for (let round = 1; ; round++) {
+    const one = join(pw, k, extra), many = new Uint8Array(one.length * 64);
+    for (let i = 0; i < 64; i++) many.set(one, i * one.length);
+    const e = await cbcRaw(k.slice(0, 16), k.slice(16, 32), many);
+    const mod = e.slice(0, 16).reduce((a, b) => a + b, 0) % 3;
+    k = new Uint8Array(await crypto.subtle.digest(['SHA-256', 'SHA-384', 'SHA-512'][mod], e));
+    if (round >= 64 && e[e.length - 1] <= round - 32) return k.slice(0, 32);
+  }
+}
+async function protect(bytes, password) {
+  const { PDFName, PDFString, PDFHexString, PDFDict, PDFArray, PDFRawStream } = PDFLib;
+  const load = b => PDFDocument.load(b, { updateMetadata: false });
+  // primero sin flujos de objetos, para que cada objeto se pueda cifrar por separado
+  const doc = await load(await (await load(bytes)).save({ useObjectStreams: false }));
+  const fileKey = random(32), key = await aesKey(fileKey);
+  const seal = async data => { const iv = random(16); return join(iv, await cbc(key, iv, data)); };
+  const walk = async obj => {
+    if (obj instanceof PDFString || obj instanceof PDFHexString) return PDFHexString.of(hex(await seal(obj.asBytes())));
+    if (obj instanceof PDFDict) for (const [k, v] of obj.entries()) obj.set(k, await walk(v));
+    else if (obj instanceof PDFArray) for (let i = 0; i < obj.size(); i++) obj.set(i, await walk(obj.get(i)));
+    return obj;
+  };
+  const ctx = doc.context;
+  for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+    if (obj instanceof PDFRawStream) {
+      const type = obj.dict.get(PDFName.of('Type'))?.toString();
+      if (type === '/XRef' || type === '/ObjStm') { ctx.delete(ref); continue; }
+      await walk(obj.dict);
+      const data = await seal(obj.contents);
+      obj.dict.set(PDFName.of('Length'), ctx.obj(data.length));
+      ctx.assign(ref, PDFRawStream.of(obj.dict, data));
+    } else ctx.assign(ref, await walk(obj));
+  }
+  const pw = new TextEncoder().encode(password.normalize('NFKC')).slice(0, 127), none = new Uint8Array(0), zero = new Uint8Array(16);
+  const entry = async (secret, extra) => {
+    const check = random(8), salt = random(8);
+    const value = join(await hardHash(secret, check, extra), check, salt);
+    return [value, await cbcRaw(await hardHash(secret, salt, extra), zero, fileKey)];
+  };
+  const [U, UE] = await entry(pw, none), [O, OE] = await entry(pw, U);
+  const perms = await cbcRaw(fileKey, zero, join(new Uint8Array([252, 255, 255, 255, 255, 255, 255, 255, 84, 97, 100, 98]), random(4)));
+  const h = a => PDFHexString.of(hex(a));
+  const enc = ctx.obj({ Filter: 'Standard', V: 5, R: 6, Length: 256, P: -4, StmF: 'StdCF', StrF: 'StdCF',
+    CF: { StdCF: { CFM: 'AESV3', Length: 32, AuthEvent: 'DocOpen' } } });
+  for (const [k, v] of Object.entries({ O, U, OE, UE, Perms: perms })) enc.set(PDFName.of(k), h(v));
+  ctx.trailerInfo.Encrypt = ctx.register(enc);
+  const id = h(random(16));
+  ctx.trailerInfo.ID = ctx.obj([id, id]);
+  return doc.save({ useObjectStreams: false, addDefaultPage: false, updateFieldAppearances: false });
+}
+
+/* ---------- dividir ---------- */
+async function split() {
+  const b = await dialog('Dividir PDF', `
+    <p><label><input type="radio" name="how" value="every" checked> Un archivo cada <input type="number" id="every" value="1" min="1"> página(s)</label></p>
+    <p><label><input type="radio" name="how" value="ranges"> Por rangos, separados con punto y coma</label></p>
+    <p><input id="ranges" placeholder="1-3; 4; 5-8" style="width:280px"></p>`);
+  if (!b) return;
+  let groups = [];
+  if (b.querySelector('[name=how]:checked').value === 'every') {
+    const n = Math.max(1, Math.floor(+b.querySelector('#every').value || 1));
+    for (let i = 0; i < pages.length; i += n) groups.push(pages.slice(i, i + n));
+  } else {
+    for (const part of b.querySelector('#ranges').value.split(';').filter(x => x.trim())) {
+      const idx = parseRange(part, pages.length);
+      if (!idx) return alert('Rango no válido: "' + part + '". Hay ' + pages.length + ' página(s).');
+      groups.push(idx.map(i => pages[i]));
+    }
+  }
+  if (!groups.length) return;
+  const files = [];
+  try {
+    for (const [n, g] of groups.entries()) files.push({ name: `${fileName}_parte${n + 1}.pdf`, type: 'application/pdf', make: () => buildPdf(g) });
+    await saveMany(files);
+  } catch (e) { console.error(e); alert('No se pudo dividir: ' + e.message); }
+}
+// varios archivos: en una carpeta si el navegador lo permite; si no, descargas
+async function saveMany(files) {
+  let dir = null;
+  if (window.showDirectoryPicker && files.length > 1) {
+    try { dir = await showDirectoryPicker({ mode: 'readwrite' }); }
+    catch (e) { if (e.name === 'AbortError') return status('Cancelado.'); }
+  }
+  for (const [n, f] of files.entries()) {
+    status(`Guardando archivo ${n + 1} de ${files.length}…`);
+    const data = await f.make();
+    if (dir) {
+      let name = f.name;   // no se sobrescriben archivos que ya existan
+      for (let i = 2; await dir.getFileHandle(name).then(() => true, () => false); i++) name = f.name.replace(/(\.\w+)$/, `_${i}$1`);
+      const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+      await w.write(data); await w.close();
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([data], { type: f.type }));
+      a.download = f.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+      await new Promise(r => setTimeout(r, 250));
+    }
+  }
+  status(`${files.length} archivo(s) guardado(s).`);
+}
+$('#bSplit').onclick = split;
+
+/* ---------- exportar ---------- */
+async function exportPages() {
+  const b = await dialog('Exportar', `
+    <p><label>Formato <select id="ef"><option value="jpg">Imágenes JPG</option><option value="png">Imágenes PNG</option><option value="txt">Texto (.txt)</option></select></label></p>
+    <p><label>Páginas <input id="er" value="1-${pages.length}"></label></p>
+    <p><label>Calidad de imagen <select id="ed"><option value="100">Normal</option><option value="200" selected>Alta</option><option value="300">Impresión</option></select></label></p>`);
+  if (!b) return;
+  const type = b.querySelector('#ef').value, dpi = +b.querySelector('#ed').value;
+  const idx = parseRange(b.querySelector('#er').value, pages.length);
+  if (!idx) return alert('Rango no válido.');
+  try {
+    if (type === 'txt') {
+      let out = '';
+      for (const i of idx) out += `--- Página ${i + 1} ---\r\n${(await pageText(pages[i])).replace(/\n/g, '\r\n')}\r\n\r\n`;
+      return await saveMany([{ name: fileName + '.txt', type: 'text/plain;charset=utf-8', make: async () => '\ufeff' + out }]);
+    }
+    await saveMany(idx.map(i => ({ name: `${fileName}_pag${i + 1}.${type}`, type: type === 'png' ? 'image/png' : 'image/jpeg', make: async () => {
+      const c = await renderFull(pages[i], dpi / 72);
+      return new Promise(r => c.toBlob(r, type === 'png' ? 'image/png' : 'image/jpeg', .92));
+    } })));
+  } catch (e) { console.error(e); alert('No se pudo exportar: ' + e.message); }
+}
+$('#bExport').onclick = exportPages;
+
+/* ---------- mejorar escaneo ---------- */
+// ángulo de las líneas de texto: el giro con el que las filas quedan más definidas
+function skewAngle(canvas) {
+  const k = Math.min(1, 700 / canvas.width), w = Math.round(canvas.width * k), h = Math.round(canvas.height * k);
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d');
+  x.drawImage(canvas, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, dark = [];
+  let mean = 0;
+  for (let i = 0; i < d.length; i += 4) mean += d[i] + d[i + 1] + d[i + 2];
+  mean /= w * h * 3;
+  for (let j = Math.round(h * .03); j < h * .97; j++) for (let i = Math.round(w * .03); i < w * .97; i++) {
+    const n = (j * w + i) * 4;
+    if ((d[n] + d[n + 1] + d[n + 2]) / 3 < mean * .7) dark.push(i, j);
+  }
+  if (dark.length < 200) return 0;
+  const score = deg => {
+    const t = Math.tan(deg * Math.PI / 180), rows = new Float64Array(h * 3);
+    for (let n = 0; n < dark.length; n += 2) rows[Math.round(dark[n + 1] - dark[n] * t) + h]++;
+    return rows.reduce((a, v) => a + v * v, 0);
+  };
+  let best = 0, top = score(0) * 1.02;
+  for (let a = -8; a <= 8; a += .2) { const s = score(a); if (s > top) { top = s; best = a; } }
+  return best;
+}
+function enhance(src, straighten, contrast, gray) {
+  const angle = straighten ? skewAngle(src) : 0;
+  const c = Object.assign(document.createElement('canvas'), { width: src.width, height: src.height }), x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.translate(c.width / 2, c.height / 2); x.rotate(-angle * Math.PI / 180);
+  x.drawImage(src, -src.width / 2, -src.height / 2);
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  if (contrast || gray) {
+    const img = x.getImageData(0, 0, c.width, c.height), d = img.data, histogram = new Array(256).fill(0);
+    const light = i => Math.round(d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11);
+    for (let i = 0; i < d.length; i += 4) histogram[light(i)]++;
+    const at = part => { let n = 0; for (let v = 0; v < 256; v++) if ((n += histogram[v]) >= d.length / 4 * part) return v; return 255; };
+    let low = at(.01), high = at(.6);       // el papel suele ser la mayor parte de la página
+    if (high - low < 60) { low = 0; high = 255; }
+    for (let i = 0; i < d.length; i += 4) {
+      if (gray) d[i] = d[i + 1] = d[i + 2] = light(i);
+      if (contrast) for (let k = 0; k < 3; k++) d[i + k] = (d[i + k] - low) * 255 / (high - low);
+    }
+    x.putImageData(img, 0, 0);
+  }
+  return { canvas: c, angle };
+}
+async function improveScan() {
+  const b = await dialog('Mejorar escaneo', `
+    <p><label>Páginas <select id="ms"><option value="one">Solo la actual</option><option value="all">Todas</option></select></label></p>
+    <p><label><input type="checkbox" id="m1" checked> Enderezar</label></p>
+    <p><label><input type="checkbox" id="m2" checked> Aclarar el fondo y subir contraste</label></p>
+    <p><label><input type="checkbox" id="m3"> Blanco y negro (escala de grises)</label></p>
+    <p style="color:var(--mut);max-width:420px">La página se convierte en imagen, con lo que ya le agregaste incluido. Se puede deshacer. Pasa el OCR después.</p>`);
+  if (!b) return;
+  const on = id => b.querySelector(id).checked, options = [on('#m1'), on('#m2'), on('#m3')];
+  const targets = b.querySelector('#ms').value === 'all' ? [...pages] : pages.filter(p => p.id === cur);
+  const before = snap(), done = new Map(), angles = [];
+  try {
+    for (const [n, p] of targets.entries()) {
+      status(`Mejorando página ${n + 1} de ${targets.length}…`);
+      const { canvas, angle } = enhance(await renderFull(p, 200 / 72), ...options);
+      const v = viewport(p, 1), id = 'i' + nid(), page = blankPage(v.width, v.height);
+      images.set(id, { url: canvas.toDataURL('image/jpeg', .9), w: canvas.width, h: canvas.height });
+      page.anns.push({ id: nid(), type: 'image', m: [1, 0, 0, -1, 0, v.height], img: id, x: 0, y: 0, w: v.width, h: v.height });
+      done.set(p.id, page); angles.push(angle.toFixed(1) + '°');
+    }
+    commit(before);
+    pages = pages.map(p => done.get(p.id) ?? p);
+    cur = done.get(cur)?.id ?? cur; sel = null; refresh();
+    status('Listo. Inclinación corregida: ' + angles.join(', '));
+  } catch (e) { console.error(e); alert('No se pudo mejorar: ' + e.message); }
+}
+$('#bScan').onclick = improveScan;
+
+/* ---------- OCR incluido en el archivo ---------- */
+let offlineCache = null;
+function offlineOcr() {
+  const get = id => document.getElementById(id)?.textContent;
+  if (!get('ocr-core')) return {};
+  if (!offlineCache) {
+    const url = (data, type) => URL.createObjectURL(new Blob([data], { type }));
+    const langs = { spa: url(b64bytes(get('ocr-spa')), 'application/gzip'), eng: url(b64bytes(get('ocr-eng')), 'application/gzip') };
+    const core = url(b64bytes(get('ocr-core')), 'text/javascript');
+    // el trabajador pide los idiomas a una dirección ficticia que se responde con los datos incluidos
+    const redirect = `const L=${JSON.stringify(langs)};const F=self.fetch.bind(self);self.fetch=(u,o)=>{const m=String(u).match(/\\/([a-z]+)\\.traineddata(\\.gz)?$/);return F(m&&L[m[1]]?L[m[1]]:u,o)};\n`;
+    offlineCache = { workerPath: url(new Blob([redirect, b64bytes(get('ocr-worker'))]), 'text/javascript'), corePath: core + '#core.js' };
+  }
+  return { ...offlineCache, workerBlobURL: false, langPath: 'https://offline.invalid', cacheMethod: 'none', gzip: true };
+}
+
+/* ---------- versión web instalable ---------- */
+if (location.protocol === 'https:') {
+  document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'manifest', href: 'manifest.webmanifest' }));
+  navigator.serviceWorker?.register('sw.js').catch(console.warn);
+  let prompt = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; $('#bInstall').hidden = false; });
+  $('#bInstall').onclick = async () => { await prompt?.prompt(); $('#bInstall').hidden = true; };
+  window.launchQueue?.setConsumer(async params => {
+    if (params.files?.length) openFiles(await Promise.all(params.files.map(h => h.getFile())), true);
+  });
+}
