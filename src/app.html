@@ -54,11 +54,31 @@ dialog textarea{width:420px;max-width:100%;height:110px}
 .field{display:grid;grid-template-columns:200px 260px;gap:8px;margin-bottom:6px;align-items:center;overflow-wrap:anywhere}
 #sigPad{border:1px solid var(--line);border-radius:8px;touch-action:none;cursor:crosshair;max-width:100%}
 #update{background:#e8590c;color:#fff;border-radius:6px;padding:5px 10px;font-weight:600;text-decoration:none}
+#bPages{display:none}
+body[data-tool=edit] .page svg{touch-action:auto}
+@media (max-width:800px){
+  .bar{flex-wrap:nowrap;overflow-x:auto;padding:6px;scrollbar-width:none}
+  .bar>*{flex:none;white-space:nowrap}
+  button{padding:9px 11px}
+  #bPages{display:inline-block}
+  #main{position:relative}
+  #side{display:none;position:absolute;inset:0 auto 0 0;z-index:5;box-shadow:4px 0 16px #0004}
+  body.side-open #side{display:flex}
+  #sideBtns button{padding:9px 3px}
+  #view{padding:8px}
+  .page{margin-bottom:10px}
+  #empty{margin:4vh auto;padding:20px}
+  dialog{padding:14px}
+  .field{grid-template-columns:1fr}
+  dialog textarea,#sigPad{width:100%}
+  #status{font-size:12px}
+}
 [hidden]{display:none!important}
 </style>
 </head>
 <body data-tool="select">
 <div class="bar">
+  <button id="bPages">Páginas</button>
   <button id="bOpen" class="primary" title="Ctrl+O">Abrir</button>
   <button id="bAdd" title="Agregar PDF o imágenes al final">Unir / agregar</button>
   <button id="bSave" class="primary" title="Ctrl+S" disabled>Guardar PDF</button>
@@ -117,7 +137,7 @@ dialog textarea{width:420px;max-width:100%;height:110px}
     <div id="empty">
       <h2>Editor PDF</h2>
       <p>Arrastra aquí un PDF o imágenes, o usa <b>Abrir</b>.</p>
-      <p style="color:var(--mut)">Tus archivos no salen de tu computadora y todo funciona sin internet.</p>
+      <p style="color:var(--mut)">Tus archivos no salen de tu equipo y todo funciona sin internet.</p>
     </div>
     <div id="pages"></div>
   </section>

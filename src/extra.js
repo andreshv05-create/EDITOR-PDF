@@ -306,7 +306,10 @@ async function saveMany(files) {
   for (const [n, f] of files.entries()) {
     status(`Guardando archivo ${n + 1} de ${files.length}…`);
     const data = await f.make();
-    if (dir) {
+    if (window.Android) {
+      const bytes = new Uint8Array(await new Blob([data]).arrayBuffer());
+      if (!await nativeSave(bytes, f.name, f.type.split(';')[0])) return status('Cancelado.');
+    } else if (dir) {
       let name = f.name;   // no se sobrescriben archivos que ya existan
       for (let i = 2; await dir.getFileHandle(name).then(() => true, () => false); i++) name = f.name.replace(/(\.\w+)$/, `_${i}$1`);
       const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
@@ -442,7 +445,7 @@ const I=self.importScripts.bind(self);self.importScripts=(...a)=>{const r=a.filt
 }
 
 /* ---------- versión web instalable ---------- */
-if (location.protocol === 'https:') {
+if (!window.Android && location.protocol === 'https:') {
   document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'manifest', href: 'manifest.webmanifest' }));
   navigator.serviceWorker?.register('sw.js').catch(console.warn);
   let prompt = null;
@@ -452,3 +455,60 @@ if (location.protocol === 'https:') {
     if (params.files?.length) openFiles(await Promise.all(params.files.map(h => h.getFile())), true);
   });
 }
+
+/* ---------- app de Android ---------- */
+let savedResolve = null;
+// el archivo se entrega por partes a la app, que pregunta dónde guardarlo
+function nativeSave(bytes, name, mime) {
+  return new Promise(resolve => {
+    savedResolve?.(false);
+    savedResolve = resolve;
+    Android.begin();
+    for (let i = 0; i < bytes.length; i += 393216) Android.chunk(btoa(String.fromCharCode.apply(null, bytes.subarray(i, i + 393216))));
+    Android.end(name, mime);
+  });
+}
+window.saved = ok => { savedResolve?.(ok); savedResolve = null; };
+if (window.Android) {
+  window.openShared = async name => {
+    try {
+      const blob = await (await fetch('/shared', { cache: 'no-store' })).blob();
+      await openFiles([new File([blob], name, { type: 'application/pdf' })], true);
+    } catch (e) { alert('No se pudo abrir: ' + e.message); }
+  };
+  window.goBack = () => {
+    if ($('#dlg').open) { $('#dlg').close('cancel'); return 'stay'; }
+    if (document.body.classList.contains('side-open')) { document.body.classList.remove('side-open'); return 'stay'; }
+    if (tool !== 'select') { setTool('select'); return 'stay'; }
+    return dirty ? 'ask' : 'exit';
+  };
+  Android.ready();
+}
+
+/* ---------- pantallas táctiles ---------- */
+$('#bPages').onclick = () => document.body.classList.toggle('side-open');
+$('#thumbs').addEventListener('click', e => { if (e.target.closest('.th')) document.body.classList.remove('side-open'); });
+// arrastrar un elemento no debe desplazar la página
+$('#pages').addEventListener('touchstart', e => {
+  if (tool === 'select' && e.touches.length === 1 && e.target.closest('[data-a], [data-h]')) e.preventDefault();
+}, { passive: false });
+// pellizcar para acercar
+let pinch = null;
+const spread = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+$('#view').addEventListener('touchstart', e => { if (e.touches.length === 2) { pinch = { d: spread(e.touches), k: 1 }; drag = null; } }, { passive: true });
+$('#view').addEventListener('touchmove', e => {
+  if (!pinch || e.touches.length !== 2) return;
+  e.preventDefault();
+  pinch.k = spread(e.touches) / pinch.d;
+  $('#pages').style.transform = `scale(${pinch.k})`;
+  $('#pages').style.transformOrigin = `50% ${$('#view').scrollTop}px`;
+}, { passive: false });
+$('#view').addEventListener('touchend', () => {
+  if (!pinch) return;
+  const k = pinch.k; pinch = null;
+  $('#pages').style.transform = '';
+  if (Math.abs(k - 1) < .05 || !pages.length) return;
+  const view = $('#view'), top = view.scrollTop;
+  const before = scale; zoom(scale * k); view.scrollTop = top * scale / before;
+});
+console.log('EditorPDF listo');

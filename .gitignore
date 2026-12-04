@@ -2,3 +2,10 @@ node_modules/
 test/out/
 /EditorPDF.html
 __pycache__/
+/android/app/src/main/assets/
+/android/app/src/main/res/drawable-nodpi/
+/android/.gradle/
+/android/**/build/
+*.pfx
+*.jks
+*.keystore

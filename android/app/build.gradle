@@ -1,0 +1,20 @@
+plugins { id 'com.android.application' }
+
+def version = rootProject.file('../VERSION').text.trim()
+def (major, minor, patch) = version.tokenize('.').collect { it as int }
+
+android {
+    namespace 'com.andreshv.editorpdf'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.andreshv.editorpdf'
+        minSdk 26
+        targetSdk 35
+        versionCode major * 10000 + minor * 100 + patch
+        versionName version
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

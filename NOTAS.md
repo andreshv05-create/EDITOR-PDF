@@ -1,8 +1,6 @@
-Descarga `EditorPDF.html` y ábrelo con Edge o Chrome, o usa la versión instalable:
-https://andreshv05-create.github.io/EDITOR-PDF/
+**Android:** descarga `EditorPDF.apk` en el teléfono y ábrelo para instalar.
+**Windows:** descarga `EditorPDF.html` y ábrelo con Edge o Chrome.
 
-**Nuevo en 1.1.0**
-- OCR incluido: funciona sin internet (español e inglés).
-- Miniaturas con tus cambios, tipos de letra, negrita, cursiva y mover con flechas.
-- Buscar texto, comprimir, dividir y exportar a imágenes o texto.
-- Firmas y sellos guardados, contraseña AES-256 y mejora de escaneos.
+**Nuevo en 1.2.0**
+- App de Android: guarda y abre archivos del teléfono y recibe PDF desde otras apps.
+- Pantalla adaptada a celular, con zoom al pellizcar.

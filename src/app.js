@@ -267,7 +267,7 @@ function zoom(s) { scale = Math.min(4, Math.max(.25, s)); refresh(); }
 function fit(redraw = true) {
   const p = page(cur) || pages[0];
   if (!p) return;
-  const s = Math.min(1.8, Math.max(.25, ($('#view').clientWidth - 60) / viewport(p, 1).width));
+  const s = Math.min(1.8, Math.max(.25, ($('#view').clientWidth - (innerWidth <= 800 ? 18 : 60)) / viewport(p, 1).width));
   if (redraw) zoom(s); else scale = s;
 }
 
@@ -345,7 +345,7 @@ async function showTextHits() {
         return x > a.bg.x && x < a.bg.x + a.bg.w && y > a.bg.y && y < a.bg.y + a.bg.h; })) continue;
       found++;
       const r = el('rect', { class: 'hit', x: it.x, y: it.y - it.size * .9, width: it.w, height: it.size * 1.15 }, svg);
-      r.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); editLine(p, it); });
+      r.addEventListener('click', e => { e.stopPropagation(); editLine(p, it); });
     }
   }
   if (!found && tool === 'edit') status('No hay texto editable. Si es un escaneo o una foto, pulsa "OCR" primero.');
@@ -836,7 +836,9 @@ async function save(list = pages, name = fileName + '_editado.pdf', { small = nu
       } else status(`Comprimido: ${sizeText(normal.length)} → ${sizeText(bytes.length)}`);
     }
     if (password) bytes = await protect(bytes, password);
-    if (window.showSaveFilePicker) {
+    if (window.Android) {
+      if (!await nativeSave(bytes, name, 'application/pdf')) return status('Guardado cancelado.');
+    } else if (window.showSaveFilePicker) {
       try {
         const h = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] });
         const w = await h.createWritable(); await w.write(bytes); await w.close();
@@ -851,6 +853,7 @@ async function save(list = pages, name = fileName + '_editado.pdf', { small = nu
   } catch (e) { console.error(e); alert('No se pudo guardar: ' + e.message); status('Error al guardar.'); }
 }
 function download(bytes, name) {
+  if (window.Android) return nativeSave(bytes, name, 'application/pdf');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
   a.download = name; a.click();
@@ -905,7 +908,7 @@ const VERSION = '__VERSION__', REPO = 'andreshv05-create/EDITOR-PDF';
 const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 async function checkUpdate() {
   $('#version').textContent = 'v' + VERSION;
-  if (location.protocol.startsWith('http')) return;   // la versión web se actualiza sola
+  if (!window.Android && location.protocol.startsWith('http')) return;   // la versión web se actualiza sola
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
     if (!r.ok) return;   // sin lanzamientos o repositorio privado
@@ -913,7 +916,7 @@ async function checkUpdate() {
     if (!/^\d+(\.\d+)*$/.test(latest) || !newer(latest, VERSION)) return;
     const a = $('#update');
     // la dirección se arma aquí: nunca se usa una que venga en la respuesta
-    a.href = `https://github.com/${REPO}/releases/download/v${latest}/EditorPDF.html`;
+    a.href = `https://github.com/${REPO}/releases/download/v${latest}/EditorPDF.${window.Android ? 'apk' : 'html'}`;
     a.textContent = `Hay una versión nueva (v${latest}). Descargar`;
     a.hidden = false;
   } catch { /* sin internet: el editor funciona igual */ }

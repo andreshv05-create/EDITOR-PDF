@@ -8,7 +8,11 @@ En [Releases](https://github.com/andreshv05-create/EDITOR-PDF/releases/latest), 
 
 El editor descargado avisa cuando hay una versión nueva.
 
-## Instalar como aplicación
+## Android
+
+Descarga `EditorPDF.apk` del último lanzamiento. El APK se publica cuando el repositorio tiene los secretos `ANDROID_KEYSTORE_B64` y `ANDROID_KEYSTORE_PASSWORD` (se crean con `crear-firma.ps1`).
+
+## Instalar como aplicación web
 
 Abre https://andreshv05-create.github.io/EDITOR-PDF/ en Edge o Chrome y pulsa **Instalar app**. Se actualiza sola y funciona sin internet después de la primera carga.
 
