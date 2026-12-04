@@ -1,0 +1,5 @@
+{
+  "name": "editor-pdf",
+  "private": true,
+  "dependencies": { "pdf-lib": "1.17.1", "pdfjs-dist": "6.2.108" }
+}
