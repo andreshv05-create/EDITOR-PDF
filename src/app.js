@@ -212,7 +212,10 @@ function drawOverlay(pageEl) {
     if (sel === a.id) {
       const b = g.getBBox();
       el('rect', { class: 'selbox', x: b.x - 2, y: b.y - 2, width: b.width + 4, height: b.height + 4 }, outer);
-      if (a.w !== undefined || a.type === 'text') el('rect', { class: 'handle', 'data-h': a.id, x: b.x + b.width - 3, y: b.y + b.height - 3, width: 8, height: 8 }, outer);
+      if (a.w !== undefined || a.type === 'text') {
+        const k = document.body.classList.contains('mobile') ? 30 / scale : 8;
+        el('rect', { class: 'handle', 'data-h': a.id, x: b.x + b.width - k * .35, y: b.y + b.height - k * .35, width: k, height: k, rx: k / 2 }, outer);
+      }
     }
   }
   $('#bDel').disabled = sel === null;
@@ -468,6 +471,8 @@ $('#pages').addEventListener('pointerdown', async e => {
   const vp = viewport(p, 1);
   const view = ev => { const r = svg.getBoundingClientRect(); return [(ev.clientX - r.left) * vp.width / r.width, (ev.clientY - r.top) * vp.height / r.height]; };
   const [vx, vy] = view(e);
+
+  if (window.quickPlace?.(p, vp, vx, vy)) return;
 
   if (tool === 'select') {
     const handle = e.target.dataset.h, hit = e.target.closest('[data-a]');

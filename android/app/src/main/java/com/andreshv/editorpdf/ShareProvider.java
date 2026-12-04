@@ -17,16 +17,21 @@ public class ShareProvider extends ContentProvider {
         String name = uri.getLastPathSegment();
         if (name == null || name.contains("/") || name.startsWith(".")) throw new FileNotFoundException();
         File f = new File(new File(getContext().getCacheDir(), "share"), name);
-        if (!f.isFile()) throw new FileNotFoundException();
+        if (!f.isFile() && !"captura.jpg".equals(name)) throw new FileNotFoundException();
         return f;
     }
 
     @Override public boolean onCreate() { return true; }
-    @Override public String getType(Uri uri) { return "application/pdf"; }
+    @Override public String getType(Uri uri) {
+        return "captura.jpg".equals(uri.getLastPathSegment()) ? "image/jpeg" : "application/pdf";
+    }
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        return ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.MODE_READ_ONLY);
+        // solo la foto de la cámara se puede escribir
+        boolean photo = "captura.jpg".equals(uri.getLastPathSegment());
+        return ParcelFileDescriptor.open(file(uri), photo ? ParcelFileDescriptor.parseMode(mode) | ParcelFileDescriptor.MODE_CREATE
+                : ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
     @Override

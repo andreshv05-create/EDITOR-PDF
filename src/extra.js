@@ -470,10 +470,14 @@ function nativeSave(bytes, name, mime) {
 }
 window.saved = ok => { savedResolve?.(ok); savedResolve = null; };
 if (window.Android) {
-  window.openShared = async name => {
+  window.openShared = async list => {
     try {
-      const blob = await (await fetch('/shared', { cache: 'no-store' })).blob();
-      await openFiles([new File([blob], name, { type: 'application/pdf' })], true);
+      const files = [];
+      for (const [i, item] of list.entries()) {
+        const blob = await (await fetch('/shared?i=' + i, { cache: 'no-store' })).blob();
+        files.push(new File([blob], item.name, { type: item.type }));
+      }
+      await openFiles(files, true);
     } catch (e) { alert('No se pudo abrir: ' + e.message); }
   };
 }

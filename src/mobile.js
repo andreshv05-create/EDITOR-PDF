@@ -13,12 +13,14 @@ if (isMobile) {
     text: 'M5 6V4h14v2M12 4v16M9 20h6', ocr: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 9h8M8 12h8M8 15h5', image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4',
     cover: 'M4 8h16v8H4z', lock: 'M6 11h12v9H6zM9 11V8a3 3 0 016 0v3', line: 'M5 19L19 5', arrow: 'M5 19L19 5M10 5h9v9', rect: 'M4 6h16v12H4z',
     form: 'M4 4h16v16H4zM8 9h8M8 13h8M8 17h4', split: 'M12 3v18M8 8l-4 4 4 4M16 8l4 4-4 4', export: 'M12 4v11M8 11l4 4 4-4M5 20h14',
-    scan: 'M6 3h12l-2 18H4zM9 8h6M8 12h6', number: 'M9 4L7 20M17 4l-2 16M4 9h16M3 15h16', water: 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13',
+    scan: 'M6 3h12l-2 18H4zM9 8h6M8 12h6', star: 'M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2-5.600-3.100-5.600 3.100 1.300-6.200L3 9.500l6.300-.7z',
+    gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', print: 'M7 8V3h10v5M5 8h14v9h-3M8 14h8v7H8zM8 17H5V8',
+    date: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', check: 'M4 13l5 5L20 6', cross: 'M6 6l12 12M18 6L6 18', number: 'M9 4L7 20M17 4l-2 16M4 9h16M3 15h16', water: 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13',
   };
   const icon = n => `<svg class="ic" viewBox="0 0 24 24"><path d="${ICONS[n]}"/></svg>`;
   const click = id => () => $(id).click();
   const useTool = t => () => { setTool(t); status(TOOL_HELP[t] ?? ''); };
-  const TOOL_NAMES = { edit: 'Editar texto', text: 'Agregar texto', highlight: 'Resaltar', pen: 'Lápiz', line: 'Línea', arrow: 'Flecha', rect: 'Rectángulo', white: 'Tapar', redact: 'Censurar', image: 'Colocar imagen' };
+  const TOOL_NAMES = { edit: 'Editar texto', text: 'Agregar texto', highlight: 'Resaltar', pen: 'Lápiz', line: 'Línea', arrow: 'Flecha', rect: 'Rectángulo', white: 'Tapar', redact: 'Censurar', image: 'Colocar imagen', quick: 'Toca donde va' };
   const TOOL_HELP = { edit: 'Toca una línea de texto para cambiarla.', text: 'Toca donde quieras escribir.', highlight: 'Desliza sobre el texto.', redact: 'Dibuja sobre lo que quieras borrar de verdad.', white: 'Solo cubre; para datos privados usa Censurar.' };
 
   const button = (parent, ic, label, action, cls) => {
@@ -56,11 +58,13 @@ if (isMobile) {
     ['ocr', 'Reconocer texto (OCR)', click('#bOcr')], ['image', 'Insertar imagen', click('#bImg')], ['cover', 'Tapar', useTool('white')], ['lock', 'Censurar', useTool('redact')]]), 'mEdit');
   button(bar, 'highlight', 'Resaltar', () => (tool === 'highlight' ? setTool('select') : useTool('highlight')()), 'mHigh');
   button(bar, 'draw', 'Dibujar', sheet('Dibujar', [['draw', 'Lápiz', useTool('pen')], ['line', 'Línea', useTool('line')], ['arrow', 'Flecha', useTool('arrow')], ['rect', 'Rectángulo', useTool('rect')]]), 'mDraw');
-  button(bar, 'sign', 'Firmar', sheet('Rellenar y firmar', [['sign', 'Firmas y sellos', click('#bSign')], ['form', 'Llenar formulario', click('#bForm')], ['text', 'Escribir encima', useTool('text')]]), 'mFirm');
+  button(bar, 'sign', 'Firmar', sheet('Rellenar y firmar', [['sign', 'Firmas y sellos', click('#bSign')], ['date', 'Poner fecha', () => quick('date')], ['check', 'Marcar con ✓', () => quick('check')],
+    ['cross', 'Marcar con ✗', () => quick('cross')], ['text', 'Poner iniciales', () => quick('initials')], ['form', 'Llenar formulario', click('#bForm')], ['text', 'Escribir encima', useTool('text')]]), 'mFirm');
   button(bar, 'pages', 'Páginas', () => body.classList.toggle('side-open'), 'mPages');
   button(bar, 'more', 'Más', sheet('Más herramientas', [['join', 'Unir otro PDF o imagen', click('#bAdd')], ['lock', 'Comprimir o poner contraseña', click('#bSaveAs')],
     ['split', 'Dividir', click('#bSplit')], ['export', 'Exportar a imagen o texto', click('#bExport')], ['scan', 'Mejorar escaneo', click('#bScan')],
-    ['number', 'Numerar páginas', click('#bNums')], ['water', 'Marca de agua', click('#bMark')]]), 'mMore');
+    ['number', 'Numerar páginas', click('#bNums')], ['water', 'Marca de agua', click('#bMark')],
+    ['print', 'Imprimir', () => printDocument()], ['text', 'Cambiar nombre', () => rename()], ['camera', 'Agregar páginas escaneadas', () => scanner.start(true)]]), 'mMore');
 
   /* aviso de herramienta activa o de elemento seleccionado */
   const chip = $('#mChip');
@@ -114,7 +118,8 @@ if (isMobile) {
     <div id="mActions"></div><div id="mList"></div><button type="button" id="mFab">+ Abrir PDF</button>`;
   const actions = $('#mActions');
   button(actions, 'open', 'Abrir archivo', () => pick(true));
-  button(actions, 'camera', 'Foto o imagen', () => $('#fImgOpen').click());
+  button(actions, 'camera', 'Escanear', () => scanner.start());
+  button(actions, 'image', 'Fotos a PDF', () => $('#fImgOpen').click());
   button(actions, 'join', 'Unir varios', () => { status('Elige todos los archivos que quieras unir.'); pick(true); });
   $('#mFab').onclick = () => pick(true);
   const imagePicker = Object.assign(document.createElement('input'), { type: 'file', id: 'fImgOpen', accept: 'image/*', multiple: true, hidden: true });
@@ -124,15 +129,19 @@ if (isMobile) {
   // copias dentro de la app (no salen del teléfono)
   const MAX_FILES = 15, MAX_SIZE = 40 * 1048576;
   const database = new Promise((resolve, reject) => {
-    const r = indexedDB.open('editorpdf', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('recent', { keyPath: 'name' });
+    const r = indexedDB.open('editorpdf', 2);
+    r.onupgradeneeded = () => {
+      const names = r.result.objectStoreNames;
+      if (!names.contains('recent')) r.result.createObjectStore('recent', { keyPath: 'name' });
+      if (!names.contains('draft')) r.result.createObjectStore('draft');
+    };
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
-  const run = async (mode, work) => {
+  const run = async (mode, work, table = 'recent') => {
     const db = await database;
     return new Promise((resolve, reject) => {
-      const t = db.transaction('recent', mode), req = work(t.objectStore('recent'));
+      const t = db.transaction(table, mode), req = work(t.objectStore(table));
       t.oncomplete = () => resolve(req?.result);
       t.onerror = t.onabort = () => reject(t.error);
     });
@@ -147,14 +156,17 @@ if (isMobile) {
   async function store(blob, name, thumb) {
     if (blob.size > MAX_SIZE) return;
     try {
-      await run('readwrite', s => s.put({ name, size: blob.size, date: Date.now(), blob, thumb }));
-      for (const old of (await all()).slice(MAX_FILES)) await run('readwrite', s => s.delete(old.name));
+      const fav = !!(await run('readonly', s => s.get(name)))?.fav;
+      await run('readwrite', s => s.put({ name, size: blob.size, date: Date.now(), blob, thumb, fav }));
+      // los favoritos no cuentan para el límite ni se borran solos
+      for (const old of (await all()).filter(i => !i.fav).slice(MAX_FILES)) await run('readwrite', s => s.delete(old.name));
       await list();
     } catch (e) { console.warn('recientes', e); }
   }
   const isLocked = () => pages.some(p => p.src && sources.get(p.src)?.encrypted);
   window.onOpened = async file => store(file, file.name, isLocked() ? '' : await thumbnail());
   window.onSaved = async (bytes, name) => {
+    draft.clear();
     // un PDF guardado con contraseña no deja miniatura
     const protectedPdf = new TextDecoder('latin1').decode(bytes.slice(-2048)).includes('/Encrypt');
     await store(new Blob([bytes], { type: 'application/pdf' }), name, protectedPdf ? '' : await thumbnail());
@@ -165,7 +177,7 @@ if (isMobile) {
     try { items = await all(); } catch (e) { console.warn('recientes', e); }
     const q = fold($('#mFilter').value.trim()), box = $('#mList');
     box.innerHTML = '<h2>Recientes</h2>';
-    const shown = items.filter(i => fold(i.name).includes(q));
+    const shown = items.filter(i => fold(i.name).includes(q)).sort((a, b) => !!b.fav - !!a.fav);
     if (!shown.length) box.insertAdjacentHTML('beforeend', `<p style="color:var(--mut);padding:0 8px">${q ? 'Sin coincidencias.' : 'Aquí aparecerán los documentos que abras.'}</p>`);
     for (const item of shown) {
       const row = document.createElement('div');
@@ -173,6 +185,13 @@ if (isMobile) {
       const when = new Date(item.date).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
       row.innerHTML = `${item.thumb ? `<img alt="" src="${esc(item.thumb)}">` : '<span class="ph"></span>'}<div><b>${esc(item.name)}</b><small>${when} · ${sizeText(item.size)}</small></div>`;
       row.onclick = () => openFiles([new File([item.blob], item.name, { type: item.blob.type || 'application/pdf' })], true);
+      const star = button(row, 'star', '', async e => {
+        e.stopPropagation();
+        await run('readwrite', s => s.put({ ...item, fav: !item.fav }));
+        list();
+      });
+      star.classList.add('star');
+      if (item.fav) star.classList.add('fav');
       button(row, 'trash', '', async e => {
         e.stopPropagation();
         if (!confirm(`¿Quitar "${item.name}" de recientes? El archivo original no se borra.`)) return;
@@ -194,11 +213,13 @@ if (isMobile) {
     refresh(); setTool('select'); list();
   }
   function leave() {
-    if (dirty && !confirm('Hay cambios sin guardar. ¿Salir de todos modos?')) return;
+    if (dirty && !confirm('Hay cambios sin guardar. ¿Salir y descartarlos?')) return;
+    draft.clear();
     closeDocument();
   }
   window.goBack = () => {
-    if ($('#dlg').open) $('#dlg').close('cancel');
+    if (scanner.open()) scanner.back();
+    else if ($('#dlg').open) $('#dlg').close('cancel');
     else if (body.classList.contains('sheet-open')) closeSheet();
     else if (body.classList.contains('side-open')) body.classList.remove('side-open');
     else if (body.classList.contains('searching')) $('#mSearch').click();
@@ -224,8 +245,322 @@ if (isMobile) {
     } catch (e) { if (e.name !== 'AbortError') alert('No se pudo compartir: ' + e.message); }
   }
 
-  window.onChange = sync;
+  /* ---------- nombre, página actual e impresión ---------- */
+  async function rename() {
+    const name = await askText('Nombre del documento', fileName, 'text');
+    if (!name?.trim()) return;
+    fileName = name.trim().replace(/[\\/:*?"<>|]/g, '_').replace(/\.pdf$/i, '');
+    sync(); draft.later(true);
+  }
+  $('#mTitle').onclick = rename;
+
+  const pill = Object.assign(document.createElement('button'), { type: 'button', id: 'mPage' });
+  $('#main').appendChild(pill);
+  function counter() { const i = pages.findIndex(p => p.id === cur); pill.textContent = i < 0 ? '' : `${i + 1} / ${pages.length}`; }
+  $('#view').addEventListener('scroll', () => requestAnimationFrame(counter));
+  $('#thumbs').addEventListener('click', () => setTimeout(counter));
+  pill.onclick = async () => {
+    const n = parseInt(await askText(`Ir a la página (1 a ${pages.length})`, '', 'number'), 10);
+    if (n >= 1 && n <= pages.length) { setCurrent(pages[n - 1].id, true); counter(); }
+  };
+
+  // entrega un PDF a la app por partes
+  const send = bytes => {
+    Android.begin();
+    for (let i = 0; i < bytes.length; i += 24576) Android.chunk(btoa(String.fromCharCode.apply(null, bytes.subarray(i, i + 24576))));
+  };
+  async function printDocument() {
+    try {
+      status('Preparando impresión…');
+      const bytes = await buildPdf(pages);
+      if (window.Android?.print) { send(bytes); Android.print(fileName); }
+      else window.open(URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })));
+      status('Elige la impresora.');
+    } catch (e) { alert('No se pudo imprimir: ' + e.message); }
+  }
+
+  /* ---------- relleno rápido ---------- */
+  let quickKind = null, initials = '';
+  async function quick(kind) {
+    if (kind === 'initials') {
+      let saved = '';
+      try { saved = localStorage.getItem('editorpdf.iniciales') ?? ''; } catch {}
+      const value = await askText('Tus iniciales', saved, 'text');
+      if (!value?.trim()) return;
+      initials = value.trim();
+      try { localStorage.setItem('editorpdf.iniciales', initials); } catch {}
+    }
+    quickKind = kind;
+    setTool('quick');
+    status('Toca cada lugar donde quieras ponerlo y luego pulsa Listo.');
+  }
+  window.quickPlace = (p, vp, x, y) => {
+    if (tool !== 'quick') return false;
+    commit();
+    const base = { m: inverse(vp.transform), color: '#10245c' }, k = 7;
+    const stroke = pts => p.anns.push({ id: nid(), type: 'pen', width: 2.2, pts, ...base });
+    if (quickKind === 'check') stroke([[x - k, y], [x - k * .3, y + k * .7], [x + k, y - k * .8]]);
+    else if (quickKind === 'cross') { stroke([[x - k, y - k], [x + k, y + k]]); stroke([[x + k, y - k], [x - k, y + k]]); }
+    else {
+      const text = quickKind === 'date' ? new Date().toLocaleDateString('es-MX') : initials;
+      p.anns.push({ id: nid(), type: 'text', text, size: 12, x, y: y - 8, font: quickKind === 'date' ? 'helv' : 'times', italic: quickKind !== 'date', ...base });
+    }
+    drawAll(); sync(); draft.later();
+    $('#bUndo').disabled = false;
+    return true;
+  };
+
+  /* ---------- borrador automático ---------- */
+  const draft = (() => {
+    let timer, last = '', offered = false, writing = Promise.resolve();
+    const write = () => {
+      clearTimeout(timer);
+      if (!dirty || !pages.length) return writing;
+      const state = snap(), key = state + fileName;
+      if (key === last) return writing;
+      last = key;
+      const used = new Set(pages.map(p => p.src).filter(Boolean));
+      const pictures = new Set(pages.flatMap(p => p.anns.map(a => a.img)).filter(Boolean));
+      const data = { fileName, state, date: Date.now(), uid,
+        sources: [...used].map(id => [id, { bytes: sources.get(id).bytes, name: sources.get(id).name }]),
+        images: [...pictures].map(id => [id, images.get(id)]) };
+      return (writing = run('readwrite', s => s.put(data, 'actual'), 'draft').catch(e => { last = ''; console.warn('borrador', e); }));
+    };
+    const clear = () => {
+      clearTimeout(timer); last = '';
+      $('#mDraft')?.remove(); offered = false;
+      run('readwrite', s => s.delete('actual'), 'draft').catch(console.warn);
+    };
+    async function restore(data) {
+      try {
+        uid = Math.max(uid, data.uid) + 1;
+        const ids = new Map();
+        sources.clear(); images.clear();
+        for (const [old, s] of data.sources) ids.set(old, await loadSource(s.bytes, s.name));
+        for (const [id, im] of data.images) images.set(id, im);
+        pages = JSON.parse(data.state);
+        pages.forEach(p => { if (p.src) p.src = ids.get(p.src); });
+        undo = []; redo = []; dirty = true; sel = null; cur = pages[0]?.id ?? null; fileName = data.fileName; last = '';
+        $('#mDraft')?.remove(); offered = false;
+        fit(false); refresh(); setTool('select');
+        status('Borrador recuperado. Recuerda guardarlo.');
+      } catch (e) { console.error(e); alert('No se pudo recuperar el borrador: ' + e.message); }
+    }
+    async function offer() {
+      let data = null;
+      try { data = await run('readonly', s => s.get('actual'), 'draft'); } catch (e) { console.warn(e); }
+      if (!data || pages.length || $('#mDraft')) return;
+      offered = true;
+      const card = document.createElement('div');
+      card.id = 'mDraft';
+      card.innerHTML = `<span>Sin guardar: <b>${esc(data.fileName)}</b></span>`;
+      button(card, 'edit', '', () => restore(data), 'mRestore');
+      button(card, 'trash', '', () => { if (confirm('¿Descartar el borrador?')) clear(); }, 'mDiscard');
+      $('#mActions').before(card);
+    }
+    const later = now => { clearTimeout(timer); timer = setTimeout(write, now === true ? 0 : 1200); };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) write(); });
+    $('#pages').addEventListener('pointerup', () => later());
+    return { later, clear, offer, write };
+  })();
+
+  /* ---------- escáner ---------- */
+  const scanner = (() => {
+    let screen = null, shots = [], append = false, source = null, corners = null;
+    const picker = Object.assign(document.createElement('input'), { type: 'file', id: 'fScan', accept: 'image/*', hidden: true });
+    picker.setAttribute('capture', 'environment');
+    document.body.appendChild(picker);
+    picker.onchange = async () => { if (picker.files[0]) await load(picker.files[0]); picker.value = ''; };
+    const take = () => (window.Android?.capture ? Android.capture() : picker.click());
+    window.captured = async ok => {
+      if (!ok) return status('No se tomó la foto.');
+      try { await load(await (await fetch('/capture', { cache: 'no-store' })).blob()); }
+      catch (e) { alert('No se pudo leer la foto: ' + e.message); }
+    };
+    const close = () => { screen?.remove(); screen = null; shots = []; source = null; };
+    function back() {
+      if (shots.length && !confirm(`¿Salir y descartar ${shots.length} página(s) escaneada(s)?`)) return;
+      close();
+    }
+    async function load(blob) {
+      const url = URL.createObjectURL(blob), im = new Image();
+      await new Promise((res, rej) => { im.onload = res; im.onerror = () => rej(new Error('imagen no válida')); im.src = url; });
+      const k = Math.min(1, 2200 / Math.max(im.width, im.height));
+      source = Object.assign(document.createElement('canvas'), { width: Math.round(im.width * k), height: Math.round(im.height * k) });
+      source.getContext('2d').drawImage(im, 0, 0, source.width, source.height);
+      URL.revokeObjectURL(url);
+      corners = findCorners(source);
+      adjust();
+    }
+    function frame(html, buttons) {
+      screen?.remove();
+      screen = Object.assign(document.createElement('div'), { id: 'mScan' });
+      screen.innerHTML = html + '<div id="mScanBar"></div>';
+      document.body.appendChild(screen);
+      for (const [label, action, primary, id] of buttons) {
+        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label, onclick: action, id: id ?? '' });
+        if (primary) b.className = 'primary';
+        screen.querySelector('#mScanBar').appendChild(b);
+      }
+    }
+    function adjust() {
+      frame('<p>Arrastra los puntos hasta las esquinas de la hoja.</p><div id="mScanArea"><div id="mScanBox"></div></div>', [
+        ['Repetir', take], ['Toda la foto', () => { corners = [[0, 0], [source.width, 0], [source.width, source.height], [0, source.height]]; draw(); }],
+        ['Cancelar', back], ['Usar esta', accept, true, 'mScanOk']]);
+      const box = screen.querySelector('#mScanBox'), area = screen.querySelector('#mScanArea');
+      const view = document.createElement('canvas');
+      const k = Math.min((area.clientWidth - 36) / source.width, (area.clientHeight - 36) / source.height);
+      view.width = Math.round(source.width * k); view.height = Math.round(source.height * k);
+      view.getContext('2d').drawImage(source, 0, 0, view.width, view.height);
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', `0 0 ${source.width} ${source.height}`);
+      box.append(view, svg);
+      let held = -1;
+      const at = e => { const r = svg.getBoundingClientRect(); return [
+        Math.max(0, Math.min(source.width, (e.clientX - r.left) * source.width / r.width)),
+        Math.max(0, Math.min(source.height, (e.clientY - r.top) * source.height / r.height))]; };
+      box.onpointerdown = e => {
+        const [x, y] = at(e);
+        held = corners.map((c, i) => [Math.hypot(c[0] - x, c[1] - y), i]).sort((a, b) => a[0] - b[0])[0][1];
+        box.setPointerCapture(e.pointerId);
+      };
+      box.onpointermove = e => { if (held >= 0) { corners[held] = at(e); draw(); } };
+      box.onpointerup = box.onpointercancel = () => held = -1;
+      draw.radius = 13 / k;
+      draw();
+    }
+    function draw() {
+      const svg = screen.querySelector('svg');
+      svg.innerHTML = '';
+      el('polygon', { points: corners.map(c => c.join(',')).join(' '), fill: '#4f8cff33', stroke: '#4f8cff', 'stroke-width': draw.radius / 5 }, svg);
+      for (const [x, y] of corners) el('circle', { cx: x, cy: y, r: draw.radius, fill: '#fff', stroke: '#4f8cff', 'stroke-width': draw.radius / 4 }, svg);
+    }
+    function accept() {
+      const flat = warp(source, corners);
+      shots.push(enhance(flat, false, true, false).canvas.toDataURL('image/jpeg', .85) + '|' + flat.width + '|' + flat.height);
+      frame(`<p>${shots.length} página(s) escaneada(s)</p><div id="mScanArea"><img alt="" style="max-width:100%;max-height:100%" src="${shots.at(-1).split('|')[0]}"></div>`, [
+        ['Quitar y repetir', () => { shots.pop(); take(); }],
+        ['Otra página', take], ['Terminar', finish, true, 'mScanEnd']]);
+    }
+    function finish() {
+      const added = shots.map(entry => {
+        const [url, w, h] = entry.split('|'), id = 'i' + nid();
+        images.set(id, { url, w: +w, h: +h });
+        const height = Math.round(612 * h / w), page = blankPage(612, height);
+        page.anns.push({ id: nid(), type: 'image', m: [1, 0, 0, -1, 0, height], img: id, x: 0, y: 0, w: 612, h: height });
+        return page;
+      });
+      const joining = append && pages.length > 0;
+      close();
+      if (!added.length) return;
+      if (joining) commit(); else { undo = []; redo = []; sources.clear(); fileName = 'Escaneo ' + new Date().toLocaleDateString('es-MX').replace(/\//g, '-'); pages = []; dirty = true; }
+      pages.push(...added);
+      cur = added[0].id; sel = null;
+      fit(false); refresh(); setTool('select'); draft.later(true);
+      status('Listo. Usa Editar → Reconocer texto si quieres buscar o corregir.');
+    }
+    return {
+      start(join = false) {
+        if (!join && dirty && !confirm('Hay cambios sin guardar. ¿Descartarlos?')) return;
+        append = join; shots = []; take();
+      },
+      open: () => !!screen,
+      back,
+    };
+  })();
+
+  // esquinas de la hoja: la zona clara más grande de la foto
+  function findCorners(canvas) {
+    const k = 320 / Math.max(canvas.width, canvas.height), w = Math.max(1, Math.round(canvas.width * k)), h = Math.max(1, Math.round(canvas.height * k));
+    const small = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = small.getContext('2d');
+    x.filter = 'blur(1px)';
+    x.drawImage(canvas, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data, light = new Uint8Array(w * h), histogram = new Array(256).fill(0);
+    for (let i = 0; i < w * h; i++) { light[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10; histogram[light[i]]++; }
+    // umbral de Otsu
+    let total = 0; for (let v = 0; v < 256; v++) total += v * histogram[v];
+    let count = 0, sum = 0, best = 0, cut = 127;
+    for (let v = 0; v < 256; v++) {
+      count += histogram[v]; sum += v * histogram[v];
+      if (!count || count === w * h) continue;
+      const score = count * (w * h - count) * (sum / count - (total - sum) / (w * h - count)) ** 2;
+      if (score > best) { best = score; cut = v; }
+    }
+    const seen = new Uint8Array(w * h);
+    let biggest = [];
+    for (let start = 0; start < w * h; start++) {
+      if (seen[start] || light[start] <= cut) continue;
+      const area = [start]; seen[start] = 1;
+      for (let n = 0; n < area.length; n++) {
+        const i = area[n];
+        for (const j of [i % w ? i - 1 : -1, i % w < w - 1 ? i + 1 : -1, i - w, i + w])
+          if (j >= 0 && j < w * h && !seen[j] && light[j] > cut) { seen[j] = 1; area.push(j); }
+      }
+      if (area.length > biggest.length) biggest = area;
+    }
+    const W = canvas.width, H = canvas.height, whole = [[0, 0], [W, 0], [W, H], [0, H]];
+    if (biggest.length < w * h * .15) return whole;
+    const pick = score => { let top = -Infinity, found; for (const i of biggest) { const px = i % w, py = (i / w) | 0, s = score(px, py); if (s > top) { top = s; found = [Math.min(W, (px + .5) / k), Math.min(H, (py + .5) / k)]; } } return found; };
+    return [pick((a, b) => -a - b), pick((a, b) => a - b), pick((a, b) => a + b), pick((a, b) => b - a)];
+  }
+  // corrige la perspectiva: lleva el cuadrilátero a un rectángulo
+  function warp(canvas, q) {
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    let w = Math.max(dist(q[0], q[1]), dist(q[3], q[2])), h = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
+    const k = Math.min(1, 1900 / Math.max(w, h));
+    w = Math.max(50, Math.round(w * k)); h = Math.max(50, Math.round(h * k));
+    const [p0, p1, p2, p3] = q;
+    const dx1 = p1[0] - p2[0], dx2 = p3[0] - p2[0], dx3 = p0[0] - p1[0] + p2[0] - p3[0];
+    const dy1 = p1[1] - p2[1], dy2 = p3[1] - p2[1], dy3 = p0[1] - p1[1] + p2[1] - p3[1];
+    const den = dx1 * dy2 - dx2 * dy1 || 1;
+    const g = (dx3 * dy2 - dx2 * dy3) / den, r = (dx1 * dy3 - dx3 * dy1) / den;
+    const a = p1[0] - p0[0] + g * p1[0], b = p3[0] - p0[0] + r * p3[0], c = p0[0];
+    const d = p1[1] - p0[1] + g * p1[1], e = p3[1] - p0[1] + r * p3[1], f = p0[1];
+    const W = canvas.width, H = canvas.height, from = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+    const out = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = out.getContext('2d'), img = x.createImageData(w, h), to = img.data;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const u = (i + .5) / w, v = (j + .5) / h, z = g * u + r * v + 1;
+      const sx = Math.max(0, Math.min(W - 1.001, (a * u + b * v + c) / z - .5)), sy = Math.max(0, Math.min(H - 1.001, (d * u + e * v + f) / z - .5));
+      const ix = sx | 0, iy = sy | 0, fx = sx - ix, fy = sy - iy, n = (iy * W + ix) * 4, o = (j * w + i) * 4;
+      for (let ch = 0; ch < 3; ch++) to[o + ch] = (from[n + ch] * (1 - fx) + from[n + 4 + ch] * fx) * (1 - fy) + (from[n + W * 4 + ch] * (1 - fx) + from[n + W * 4 + 4 + ch] * fx) * fy;
+      to[o + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+    return out;
+  }
+  window.scanTools = { findCorners, warp };
+
+  /* ---------- ajustes: tema y bloqueo ---------- */
+  const header = $('#mHome header');
+  const head = Object.assign(document.createElement('div'), { id: 'mHead' });
+  head.appendChild(header.querySelector('h1'));
+  header.prepend(head);
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  let theme = 'dark';
+  try { theme = localStorage.getItem('editorpdf.tema') ?? 'dark'; } catch {}
+  function applyTheme() {
+    const isLight = theme === 'light' || (theme === 'auto' && !dark.matches);
+    body.classList.toggle('light', isLight);
+    window.Android?.theme?.(isLight);
+  }
+  const chooseTheme = value => () => { theme = value; try { localStorage.setItem('editorpdf.tema', value); } catch {} applyTheme(); };
+  dark.addEventListener('change', applyTheme);
+  button(head, 'gear', '', () => {
+    const items = [['water', `Tema oscuro${theme === 'dark' ? ' ✓' : ''}`, chooseTheme('dark')],
+      ['water', `Tema claro${theme === 'light' ? ' ✓' : ''}`, chooseTheme('light')],
+      ['water', `Según el teléfono${theme === 'auto' ? ' ✓' : ''}`, chooseTheme('auto')]];
+    if (window.Android?.setLock) {
+      const on = Android.lockEnabled();
+      items.push(['lock', on ? 'Quitar bloqueo con huella' : 'Bloquear con huella', () => Android.setLock(!on)]);
+    }
+    sheet('Ajustes', items)();
+  }, 'mSettings');
+  window.lockChanged = on => status(on ? 'Bloqueo activado.' : 'Bloqueo desactivado.');
+  applyTheme();
+
+  window.onChange = () => { sync(); counter(); draft.later(); };
   refresh();
   list();
+  draft.offer();
 }
 window.Android?.ready();

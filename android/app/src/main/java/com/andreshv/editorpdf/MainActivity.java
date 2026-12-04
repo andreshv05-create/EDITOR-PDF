@@ -1,6 +1,27 @@
 package com.andreshv.editorpdf;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
+import android.os.CancellationSignal;
+import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
+import android.print.PageRange;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
+import android.print.PrintManager;
+import android.provider.MediaStore;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
@@ -33,23 +54,33 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.json.JSONArray;
 
 /** El editor es la misma página, empaquetada dentro de la app. */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
-    private static final int PICK = 1, SAVE = 2;
+    private static final int PICK = 1, SAVE = 2, CAMERA = 3, UNLOCK = 4;
+    private static final long GRACE = 30_000;
+    private FrameLayout root;
+    private View cover;
+    private boolean authenticating, locked, askUnlock;
+    private long leftAt;
+    private Runnable afterAuth;
 
     private WebView web;
     private ValueCallback<Uri[]> chooser;
     private OutputStream pending;
-    private String sharedName;
+    private JSONArray shared;
     private boolean pageReady;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.addView(web);
         root.setBackgroundColor(0xFF17181C);
         web.setBackgroundColor(0xFF17181C);
@@ -76,11 +107,15 @@ public class MainActivity extends Activity {
                 Uri url = request.getUrl();
                 if (!HOST.equals(url.getHost())) return null;
                 try {
-                    if ("/shared".equals(url.getPath()))
-                        return new WebResourceResponse("application/pdf", null, new FileInputStream(new File(getCacheDir(), "shared.pdf")));
+                    if ("/shared".equals(url.getPath())) {
+                        int i = Integer.parseInt(url.getQueryParameter("i"));
+                        return new WebResourceResponse("application/octet-stream", null, new FileInputStream(new File(getCacheDir(), "shared" + i)));
+                    }
+                    if ("/capture".equals(url.getPath()))
+                        return new WebResourceResponse("image/jpeg", null, new FileInputStream(captureFile()));
                     if ("/index.html".equals(url.getPath()))
                         return new WebResourceResponse("text/html", "utf-8", getAssets().open("index.html"));
-                } catch (IOException e) {
+                } catch (IOException | NumberFormatException e) {
                     Log.e("EditorPDF", "recurso", e);
                 }
                 return new WebResourceResponse("text/plain", "utf-8", 404, "No existe", null, new ByteArrayInputStream(new byte[0]));
@@ -117,6 +152,10 @@ public class MainActivity extends Activity {
             }
         });
 
+        if (lockOn()) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            lock();
+        }
         receive(getIntent());
         web.loadUrl("https://" + HOST + "/index.html");
     }
@@ -128,28 +167,141 @@ public class MainActivity extends Activity {
         deliverShared();
     }
 
-    /** PDF abierto o compartido desde otra app. */
+    /** PDF o fotos abiertos o compartidos desde otra app. */
     private void receive(Intent intent) {
-        Uri uri = null;
-        if (Intent.ACTION_VIEW.equals(intent.getAction())) uri = intent.getData();
-        else if (Intent.ACTION_SEND.equals(intent.getAction())) uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        if (uri == null || !"content".equals(uri.getScheme())) return;
-        try (InputStream in = getContentResolver().openInputStream(uri);
-             OutputStream out = new FileOutputStream(new File(getCacheDir(), "shared.pdf"))) {
-            copy(in, out);
-            sharedName = "documento.pdf";
-            try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-                if (c != null && c.moveToFirst() && c.getString(0) != null) sharedName = c.getString(0);
-            }
-        } catch (Exception e) {
-            Toast.makeText(this, "No se pudo abrir el archivo", Toast.LENGTH_LONG).show();
+        List<Uri> uris = new ArrayList<>();
+        String action = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) uris.add(intent.getData());
+        else if (Intent.ACTION_SEND.equals(action)) {
+            Uri one = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (one != null) uris.add(one);
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ArrayList<Uri> many = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (many != null) uris.addAll(many);
         }
+        JSONArray list = new JSONArray();
+        for (Uri uri : uris) {
+            if (uri == null || !"content".equals(uri.getScheme()) || list.length() >= 30) continue;
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 OutputStream out = new FileOutputStream(new File(getCacheDir(), "shared" + list.length()))) {
+                copy(in, out);
+                String type = getContentResolver().getType(uri);
+                if (type == null) type = "application/pdf";
+                String name = type.startsWith("image/") ? "foto.jpg" : "documento.pdf";
+                try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+                }
+                list.put(new JSONObject().put("name", name).put("type", type));
+            } catch (Exception e) {
+                Toast.makeText(this, "No se pudo abrir el archivo", Toast.LENGTH_LONG).show();
+            }
+        }
+        if (list.length() > 0) shared = list;
     }
 
     private void deliverShared() {
-        if (!pageReady || sharedName == null) return;
-        web.evaluateJavascript("window.openShared(" + JSONObject.quote(sharedName) + ")", null);
-        sharedName = null;
+        if (!pageReady || shared == null) return;
+        web.evaluateJavascript("window.openShared(" + shared + ")", null);
+        shared = null;
+    }
+
+    /* ---------- bloqueo con huella o PIN del teléfono ---------- */
+    private SharedPreferences prefs() { return getSharedPreferences("editor", MODE_PRIVATE); }
+    private boolean lockOn() { return prefs().getBoolean("lock", false); }
+
+    private void lock() {
+        locked = true;
+        askUnlock = true;
+        if (cover == null) {
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER);
+            box.setBackgroundColor(0xFF17181C);
+            box.setClickable(true);
+            TextView title = new TextView(this);
+            title.setText("Editor PDF bloqueado");
+            title.setTextColor(0xFFFFFFFF);
+            title.setTextSize(20);
+            title.setPadding(0, 0, 0, 40);
+            Button open = new Button(this);
+            open.setText("Desbloquear");
+            open.setOnClickListener(v -> unlock());
+            box.addView(title);
+            box.addView(open, new LinearLayout.LayoutParams(-2, -2));
+            cover = box;
+            root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+        }
+        web.setVisibility(View.INVISIBLE);
+        cover.setVisibility(View.VISIBLE);
+    }
+
+    private void unlock() {
+        authenticate(() -> {
+            locked = false;
+            cover.setVisibility(View.GONE);
+            web.setVisibility(View.VISIBLE);
+        });
+    }
+
+    /** Pide huella, rostro o el PIN del teléfono y ejecuta la acción solo si se confirma. */
+    private void authenticate(Runnable success) {
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (!keyguard.isDeviceSecure()) {
+            // sin bloqueo en el teléfono no hay con qué comprobar: no se deja encerrado al usuario
+            Toast.makeText(this, "Primero pon huella o PIN en los ajustes del teléfono", Toast.LENGTH_LONG).show();
+            if (locked) success.run();
+            return;
+        }
+        if (authenticating) return;
+        authenticating = true;
+        afterAuth = success;
+        if (Build.VERSION.SDK_INT >= 30) {
+            new BiometricPrompt.Builder(this)
+                    .setTitle("Editor PDF")
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                    .build()
+                    .authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                        @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) { authenticated(true); }
+                        @Override public void onAuthenticationError(int code, CharSequence message) { authenticated(false); }
+                    });
+        } else {
+            startActivityForResult(keyguard.createConfirmDeviceCredentialIntent("Editor PDF", null), UNLOCK);
+        }
+    }
+
+    private void authenticated(boolean ok) {
+        authenticating = false;
+        Runnable next = afterAuth;
+        afterAuth = null;
+        if (ok && next != null) next.run();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!authenticating) leftAt = SystemClock.elapsedRealtime();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (lockOn() && !authenticating && leftAt != 0 && SystemClock.elapsedRealtime() - leftAt > GRACE) lock();
+        leftAt = 0;
+    }
+
+    @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        if (askUnlock && !authenticating) {
+            askUnlock = false;
+            unlock();
+        }
+    }
+
+    private File captureFile() {
+        File dir = new File(getCacheDir(), "share");
+        dir.mkdirs();
+        return new File(dir, "captura.jpg");
     }
 
     private static void copy(InputStream in, OutputStream out) throws IOException {
@@ -161,6 +313,79 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void ready() {
             runOnUiThread(() -> { pageReady = true; deliverShared(); });
+        }
+
+        /** Abre la cámara del teléfono; la foto queda en un archivo temporal de la app. */
+        @JavascriptInterface
+        public void capture() {
+            runOnUiThread(() -> {
+                File photo = captureFile();
+                photo.delete();
+                Uri uri = new Uri.Builder().scheme("content").authority(getPackageName() + ".share").appendPath(photo.getName()).build();
+                Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                camera.setClipData(ClipData.newRawUri("foto", uri));
+                try {
+                    startActivityForResult(camera, CAMERA);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "No se pudo abrir la cámara", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void print(String name) throws IOException {
+            pending.close();
+            pending = null;
+            File file = new File(getCacheDir(), "print.pdf");
+            if (!new File(getCacheDir(), "saving").renameTo(file)) throw new IOException("no se pudo preparar");
+            runOnUiThread(() -> ((PrintManager) getSystemService(Context.PRINT_SERVICE)).print(name, new PrintDocumentAdapter() {
+                @Override
+                public void onLayout(PrintAttributes old, PrintAttributes now, CancellationSignal cancel, LayoutResultCallback callback, Bundle extras) {
+                    if (cancel.isCanceled()) callback.onLayoutCancelled();
+                    else callback.onLayoutFinished(new PrintDocumentInfo.Builder(name + ".pdf")
+                            .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(), true);
+                }
+
+                @Override
+                public void onWrite(PageRange[] ranges, ParcelFileDescriptor target, CancellationSignal cancel, WriteResultCallback callback) {
+                    try (InputStream in = new FileInputStream(file); OutputStream out = new FileOutputStream(target.getFileDescriptor())) {
+                        copy(in, out);
+                        callback.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
+                    } catch (IOException e) {
+                        callback.onWriteFailed(e.getMessage());
+                    }
+                }
+            }, null));
+        }
+
+        @JavascriptInterface
+        public void theme(boolean light) {
+            runOnUiThread(() -> {
+                int color = light ? 0xFFFFFFFF : 0xFF17181C;
+                root.setBackgroundColor(color);
+                web.setBackgroundColor(color);
+                getWindow().setStatusBarColor(color);
+                getWindow().setNavigationBarColor(color);
+                if (Build.VERSION.SDK_INT >= 30) {
+                    int bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    getWindow().getInsetsController().setSystemBarsAppearance(light ? bars : 0, bars);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean lockEnabled() { return lockOn(); }
+
+        /** Activar o quitar el bloqueo exige confirmar la identidad. */
+        @JavascriptInterface
+        public void setLock(boolean on) {
+            runOnUiThread(() -> authenticate(() -> {
+                prefs().edit().putBoolean("lock", on).apply();
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                web.evaluateJavascript("window.lockChanged(" + on + ")", null);
+            }));
         }
 
         /** Comparte el archivo recibido por partes. */
@@ -206,7 +431,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
-        if (request == PICK && chooser != null) {
+        if (request == UNLOCK) {
+            authenticated(result == RESULT_OK);
+        } else if (request == CAMERA) {
+            boolean ok = result == RESULT_OK && captureFile().length() > 0;
+            web.evaluateJavascript("window.captured(" + ok + ")", null);
+        } else if (request == PICK && chooser != null) {
             Uri[] uris = null;
             if (result == RESULT_OK && data != null) {
                 if (data.getClipData() != null) {
@@ -234,6 +464,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (locked) {
+            moveTaskToBack(true);
+            return;
+        }
         web.evaluateJavascript("window.goBack ? window.goBack() : 'exit'", value -> {
             if ("\"exit\"".equals(value)) finish();
         });
@@ -241,7 +475,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        new File(getCacheDir(), "shared.pdf").delete();
+        for (int i = 0; i < 30; i++) new File(getCacheDir(), "shared" + i).delete();
+        new File(getCacheDir(), "print.pdf").delete();
+        captureFile().delete();
         web.destroy();
         super.onDestroy();
     }
