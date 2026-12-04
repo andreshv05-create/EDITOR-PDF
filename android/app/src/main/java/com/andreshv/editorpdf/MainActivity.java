@@ -48,6 +48,9 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 import android.content.pm.ApplicationInfo;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 
 import com.google.mlkit.common.model.RemoteModelManager;
 import com.google.mlkit.nl.translate.TranslateLanguage;
@@ -65,6 +68,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.json.JSONArray;
 
@@ -80,6 +84,9 @@ public class MainActivity extends Activity {
     private Runnable afterAuth;
 
     private WebView web;
+    private TextToSpeech speech;
+    private boolean speechReady;
+    private Runnable pendingSpeech;
     private ValueCallback<Uri[]> chooser;
     private OutputStream pending;
     private JSONArray shared;
@@ -251,6 +258,71 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("window.translated(false, " + JSONObject.quote(String.valueOf(e.getMessage())) + ")", null);
     }
 
+    /* ---------- lectura en voz alta ---------- */
+    private void say(String text, String lang, float rate, int id) {
+        if (speech == null) {
+            pendingSpeech = () -> say(text, lang, rate, id);
+            speech = new TextToSpeech(getApplicationContext(), status -> runOnUiThread(() -> {
+                Runnable next = pendingSpeech;
+                pendingSpeech = null;
+                if (status != TextToSpeech.SUCCESS) {
+                    speech = null;
+                    spoke(id, false);
+                    return;
+                }
+                speechReady = true;
+                speech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override
+                    public void onStart(String utterance) { }
+
+                    @Override
+                    public void onDone(String utterance) {
+                        runOnUiThread(() -> spoke(Integer.parseInt(utterance), true));
+                    }
+
+                    @Override
+                    public void onError(String utterance) {
+                        runOnUiThread(() -> spoke(Integer.parseInt(utterance), false));
+                    }
+                });
+                if (next != null) next.run();
+            }));
+            return;
+        }
+        if (!speechReady) {
+            pendingSpeech = () -> say(text, lang, rate, id);
+            return;
+        }
+        Locale locale = "en".equals(lang) ? Locale.US : new Locale("es", "MX");
+        if (speech.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) {
+            spoke(id, false);
+            return;
+        }
+        preferOfflineVoice(locale);
+        speech.setSpeechRate(rate);
+        if (speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, String.valueOf(id)) != TextToSpeech.SUCCESS) spoke(id, false);
+    }
+
+    // si la voz elegida necesita internet, se cambia por una instalada en el teléfono
+    private void preferOfflineVoice(Locale locale) {
+        try {
+            Voice current = speech.getVoice();
+            if (current == null || !current.isNetworkConnectionRequired()) return;
+            for (Voice voice : speech.getVoices())
+                if (voice.getLocale().getLanguage().equals(locale.getLanguage()) && !voice.isNetworkConnectionRequired()
+                        && !voice.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) {
+                    speech.setVoice(voice);
+                    return;
+                }
+        } catch (Exception e) {
+            Log.w("EditorPDF", "voz", e);
+        }
+    }
+
+    private void spoke(int id, boolean ok) {
+        if (!isDestroyed()) web.evaluateJavascript("window.spoke(" + id + ", " + ok + ")", null);
+    }
+
     /* ---------- accesos directos del icono ---------- */
     private void takeShortcut(Intent intent) {
         String action = intent.getAction();
@@ -339,6 +411,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        // la lectura se pausa al salir de la app
+        pendingSpeech = null;
+        if (speech != null) {
+            speech.stop();
+            web.evaluateJavascript("window.speechStopped && window.speechStopped()", null);
+        }
         if (!authenticating) leftAt = SystemClock.elapsedRealtime();
     }
 
@@ -518,6 +596,28 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Lee un trozo de texto; al terminar avisa con window.spoke(id, ok). */
+        @JavascriptInterface
+        public void speak(String text, String lang, double rate, int id) {
+            runOnUiThread(() -> say(text, lang, (float) rate, id));
+        }
+
+        @JavascriptInterface
+        public void stopSpeaking() {
+            runOnUiThread(() -> {
+                pendingSpeech = null;
+                if (speech != null) speech.stop();
+            });
+        }
+
+        @JavascriptInterface
+        public void keepAwake(boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+
         /** Comparte el archivo recibido por partes. */
         @JavascriptInterface
         public void share(String name) throws IOException {
@@ -608,6 +708,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < 30; i++) new File(getCacheDir(), "shared" + i).delete();
         new File(getCacheDir(), "print.pdf").delete();
         captureFile().delete();
+        if (speech != null) speech.shutdown();
         web.destroy();
         super.onDestroy();
     }

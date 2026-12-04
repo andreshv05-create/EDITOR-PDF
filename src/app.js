@@ -850,11 +850,31 @@ async function buildPdf(list, inner = false, small = null) {
   return out.save();
 }
 
-async function save(list = pages, name = fileName + '_editado.pdf', { small = null, password = '' } = {}) {
+// de mejor a peor calidad
+const SIZES = [{ dpi: 150, q: .78 }, { dpi: 130, q: .68 }, { dpi: 115, q: .6 }, { dpi: 100, q: .52 }, { dpi: 85, q: .46 }, { dpi: 72, q: .4 }, { dpi: 60, q: .34 }, { dpi: 48, q: .28 }];
+// la mejor calidad que quepa en max; si ninguna cabe, la más pequeña
+async function fitSize(list, max) {
+  const normal = await buildPdf(list);
+  if (normal.length <= max) return { bytes: normal, fits: true, same: true };
+  let low = 0, high = SIZES.length - 1, best = null, smallest = normal;
+  while (low <= high) {
+    const mid = (low + high) >> 1, bytes = await buildPdf(list, false, SIZES[mid]);
+    if (bytes.length < smallest.length) smallest = bytes;
+    if (bytes.length <= max) { best = { bytes, level: mid }; high = mid - 1; } else low = mid + 1;
+  }
+  return best ? { bytes: best.bytes, fits: true, level: best.level, before: normal.length } : { bytes: smallest, fits: false };
+}
+
+async function save(list = pages, name = fileName + '_editado.pdf', { small = null, max = 0, password = '' } = {}) {
   if (!list.length) return;
   try {
     replaced = 0;
-    let bytes = await buildPdf(list, false, small);
+    // la contraseña agrega un poco de peso: se deja margen
+    const fitted = max ? await fitSize(list, password ? Math.floor(max * .97) - 2000 : max) : null;
+    if (fitted && !fitted.fits && !confirm(`No se puede bajar a ${max / 1e6} MB. Lo más pequeño posible son ${sizeText(fitted.bytes.length)}. ¿Guardar así?`)) return status('Guardado cancelado.');
+    let bytes = fitted ? fitted.bytes : await buildPdf(list, false, small);
+    if (fitted?.same) alert('El documento ya pesa menos que eso (' + sizeText(bytes.length) + '): se guarda sin perder calidad.');
+    else if (fitted?.level >= 5) alert('Para caber hubo que bajar mucho la calidad. Revisa que se pueda leer antes de enviarlo.');
     if (small) {
       const normal = await buildPdf(list);
       if (normal.length <= bytes.length) {

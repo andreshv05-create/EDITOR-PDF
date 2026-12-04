@@ -15,6 +15,7 @@ if (isMobile) {
     form: 'M4 4h16v16H4zM8 9h8M8 13h8M8 17h4', split: 'M12 3v18M8 8l-4 4 4 4M16 8l4 4-4 4', export: 'M12 4v11M8 11l4 4 4-4M5 20h14',
     scan: 'M6 3h12l-2 18H4zM9 8h6M8 12h6', star: 'M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2-5.600-3.100-5.600 3.100 1.300-6.200L3 9.500l6.300-.7z',
     gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', print: 'M7 8V3h10v5M5 8h14v9h-3M8 14h8v7H8zM8 17H5V8',
+    speaker: 'M4 9h4l5-4v14l-5-4H4zM16 9c1.5 1.5 1.5 4.500 0 6M18.5 6.500c3 3 3 8 0 11',
     wand: 'M4 20L15 9M14 4v3M19 9h-3M18 4l-2 2M9 5h2M20 14v2', summary: 'M5 6h14M5 10h14M5 14h9M5 18h6', table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
     globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
     crop: 'M7 3v14h14M3 7h14v14', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 17v3h-3', unlock: 'M6 11h12v9H6zM9 11V8a3 3 0 016-1',
@@ -297,6 +298,7 @@ if (isMobile) {
     else if ($('#mSet') && !$('#dlg').open && !body.classList.contains('sheet-open')) $('#mSet').remove();
     else if ($('#dlg').open) $('#dlg').close('cancel');
     else if (body.classList.contains('sheet-open')) closeSheet();
+    else if (reading) stopReading();
     else if (body.classList.contains('side-open')) body.classList.remove('side-open');
     else if (body.classList.contains('searching')) $('#mSearch').click();
     else if (tool !== 'select' || sel !== null) $('#mDone').click();
@@ -1467,8 +1469,117 @@ if (isMobile) {
   window.selfTest = () => translate(['Good morning. This is a contract.'], 'en', 'es')
     .then(r => console.log('autoprueba traducción: ' + r.join(' '))).catch(e => console.log('autoprueba traducción falló: ' + e.message));
 
+  /* ---------- leer en voz alta, con la voz del propio teléfono ---------- */
+  const voice = {
+    say(text, lang, rate, id) {
+      if (window.Android?.speak) return Android.speak(text, lang, rate, id);
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang === 'en' ? 'en-US' : 'es-MX'; u.rate = rate;
+      u.onend = () => window.spoke(id, true);
+      u.onerror = e => { if (!['canceled', 'interrupted'].includes(e.error)) window.spoke(id, false); };
+      speechSynthesis.speak(u);
+    },
+    stop() { if (window.Android?.speak) Android.stopSpeaking(); else window.speechSynthesis?.cancel(); },
+  };
+  let reading = null, sayId = 0;
+  const english = text => {
+    const w = words(text), count = list_ => w.filter(x => list_.includes(x)).length;
+    return count(['the', 'and', 'of', 'to', 'is', 'for', 'with', 'this']) > count(['el', 'la', 'de', 'que', 'los', 'para', 'con', 'este']);
+  };
+  // trozos cortos: el motor de voz no acepta textos muy largos
+  const pieces = text => sentences(text).flatMap(s => s.match(/.{1,400}(?:\s|$)|.{1,400}/g) ?? []);
+  function drawReader() {
+    const bar = $('#mRead'), r = reading;
+    bar.querySelector('p').textContent = r.parts[r.i] ?? '';
+    bar.querySelector('small').textContent = `Página ${r.n + 1} de ${pages.length}`;
+    bar.querySelector('#rPlay').textContent = r.playing ? '❚❚' : '▶';
+    bar.querySelector('#rRate').textContent = r.rate + '×';
+    bar.querySelector('#rLang').textContent = r.lang === 'en' ? 'Inglés' : 'Español';
+  }
+  function speak() {
+    reading.playing = true;
+    reading.id = ++sayId;
+    drawReader();
+    voice.say(reading.parts[reading.i], reading.lang, reading.rate, reading.id);
+  }
+  function pause() {
+    reading.playing = false;
+    reading.id = ++sayId;
+    voice.stop();
+    drawReader();
+  }
+  // carga la página n (o la siguiente que tenga texto, en la dirección indicada)
+  async function loadPage(n, direction, fromEnd) {
+    const r = reading;
+    for (; n >= 0 && n < pages.length; n += direction) {
+      const parts = pieces(await pageText(pages[n]));
+      if (reading !== r) return false;
+      if (parts.length) {
+        r.n = n; r.page = pages[n].id; r.parts = parts; r.i = fromEnd ? parts.length - 1 : 0;
+        goTo(n + 1);
+        return true;
+      }
+    }
+    return false;
+  }
+  async function advance(direction) {
+    const r = reading;
+    if (!r) return;
+    if (!pages.some(p => p.id === r.page)) return stopReading();
+    const next = r.i + direction;
+    if (next >= 0 && next < r.parts.length) r.i = next;
+    else if (!await loadPage(r.n + direction, direction, direction < 0)) {
+      if (reading !== r) return;
+      if (direction > 0) { stopReading(); status('Fin de la lectura.'); }
+      return;
+    }
+    r.playing ? speak() : drawReader();
+  }
+  window.spoke = (id, ok) => {
+    if (!reading || id !== reading.id || !reading.playing) return;
+    if (ok) return advance(1);
+    pause();
+    alert('El teléfono no pudo leer en ese idioma.\nRevisa Ajustes del teléfono → Texto a voz (Síntesis de voz) y descarga la voz.');
+  };
+  window.speechStopped = () => { if (reading?.playing) pause(); };
+  function stopReading() {
+    if (!reading) return;
+    reading = null; sayId++;
+    voice.stop();
+    window.Android?.keepAwake?.(false);
+    $('#mRead')?.remove();
+  }
+  async function readAloud() {
+    if (!window.Android?.speak && !window.speechSynthesis) return alert('Este equipo no tiene lectura en voz alta.');
+    stopReading();
+    const r = reading = { n: 0, i: 0, parts: [], rate: +(setting('editorpdf.voz') ?? 1) || 1, lang: 'es', playing: false, id: 0 };
+    const start = Math.max(0, pages.findIndex(p => p.id === cur));
+    status('Preparando la lectura…');
+    if (!await loadPage(start, 1)) {
+      if (reading !== r) return;
+      reading = null;
+      return alert('No hay texto para leer desde esta página.\nSi es un escaneo, usa primero Editar → Reconocer texto (OCR).');
+    }
+    status('Listo.');
+    if (english(r.parts.join(' '))) r.lang = 'en';
+    const bar = Object.assign(document.createElement('div'), { id: 'mRead' });
+    bar.innerHTML = '<p></p><small></small><div></div>';
+    const row = bar.querySelector('div');
+    const add = (id, label, action) => row.appendChild(Object.assign(document.createElement('button'), { type: 'button', id, textContent: label, onclick: action }));
+    const again = () => r.playing ? speak() : drawReader();
+    add('rBack', '⏮', () => advance(-1));
+    add('rPlay', '', () => r.playing ? pause() : speak());
+    add('rNext', '⏭', () => advance(1));
+    add('rRate', '', () => { const rates = [.75, 1, 1.25, 1.5]; r.rate = rates[(rates.indexOf(r.rate) + 1) % rates.length]; try { localStorage.setItem('editorpdf.voz', r.rate); } catch {} again(); });
+    add('rLang', '', () => { r.lang = r.lang === 'es' ? 'en' : 'es'; again(); });
+    add('rClose', '✕', stopReading);
+    document.body.appendChild(bar);
+    window.Android?.keepAwake?.(true);
+    speak();
+  }
+
   const assistant = sheet('Asistente (en tu teléfono)', [['summary', 'Resumir documento', () => summary()], ['search', 'Preguntar al documento', () => ask()],
-    ['table', 'Sacar datos a tabla', () => dataTable()], ['globe', 'Traducir', () => translateDocument()], ['wand', 'Borrador mágico', () => magicEraser()]]);
+    ['table', 'Sacar datos a tabla', () => dataTable()], ['globe', 'Traducir', () => translateDocument()], ['speaker', 'Leer en voz alta', () => readAloud()], ['wand', 'Borrador mágico', () => magicEraser()]]);
 
   /* ---------- pantalla de ajustes ---------- */
   function openSettings() {
@@ -1526,7 +1637,7 @@ if (isMobile) {
   new MutationObserver(announce).observe($('#update'), { attributes: true });
   announce();
 
-  window.onChange = () => { sync(); counter(); draft.later(); };
+  window.onChange = () => { sync(); counter(); draft.later(); if (reading && !pages.some(p => p.id === reading.page)) stopReading(); };
   refresh();
   list();
   draft.offer();

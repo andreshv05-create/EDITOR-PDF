@@ -199,16 +199,20 @@ $('#bSign').onclick = () => pages.length && stampsDialog().catch(e => alert(e.me
 /* ---------- guardar con opciones ---------- */
 async function saveOptions() {
   const b = await dialog('Guardar con opciones', `
-    <p><label>Comprimir <select id="oc"><option value="">No</option><option value="150,.75">Ligero (se ve muy bien)</option><option value="110,.6">Medio</option><option value="85,.5">Fuerte (para correo)</option></select></label></p>
+    <p><label>Comprimir <select id="oc"><option value="">No</option><option value="150,.75">Ligero (se ve muy bien)</option><option value="110,.6">Medio</option><option value="85,.5">Fuerte (para correo)</option><option value="max">Hasta un peso exacto…</option></select></label></p>
+    <p id="omax" hidden><label>Que pese como máximo <input type="number" id="mb" min="0.1" step="0.1" value="2" inputmode="decimal" style="width:6em"> MB</label></p>
     <p style="color:var(--mut);max-width:420px">Al comprimir, cada página se guarda como imagen; se conserva la búsqueda de texto horizontal.</p>
     <p><label>Contraseña <input type="password" id="pw1" autocomplete="new-password"></label></p>
     <p><label>Repetir <input type="password" id="pw2" autocomplete="new-password"></label></p>
-    <p style="color:var(--mut)">Déjala vacía para no proteger. Si la olvidas no se puede recuperar.</p>`);
+    <p style="color:var(--mut)">Déjala vacía para no proteger. Si la olvidas no se puede recuperar.</p>`,
+    el_ => el_.querySelector('#oc').onchange = e => el_.querySelector('#omax').hidden = e.target.value !== 'max');
   if (!b) return;
   const level = b.querySelector('#oc').value, password = b.querySelector('#pw1').value;
   if (password !== b.querySelector('#pw2').value) return alert('Las contraseñas no coinciden. No se guardó.');
   const [dpi, q] = level.split(',').map(Number);
-  await save(pages, fileName + (password ? '_protegido.pdf' : level ? '_comprimido.pdf' : '_editado.pdf'), { small: level ? { dpi, q } : null, password });
+  const max = level === 'max' ? Math.floor(parseFloat(b.querySelector('#mb').value) * 1e6) : 0;
+  if (level === 'max' && !(max > 0)) return alert('Escribe cuántos MB como máximo.');
+  await save(pages, fileName + (password ? '_protegido.pdf' : level ? '_comprimido.pdf' : '_editado.pdf'), { small: level && !max ? { dpi, q } : null, max, password });
 }
 $('#bSaveAs').onclick = saveOptions;
 

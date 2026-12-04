@@ -1,7 +1,13 @@
 #!/bin/bash
 # Instala la app, la abre y comprueba que la página cargue dentro sin errores.
 set -e
-adb install -r EditorPDF.apk
+# la publicada solo trae librerías de teléfono
+! unzip -l EditorPDF.apk | grep "lib/x86"
+unzip -l EditorPDF.apk | grep -q "lib/arm64-v8a/"
+unzip -l EditorPDF.apk | grep -q "lib/armeabi-v7a/"
+ls -l EditorPDF.apk
+# se prueba la firmada si el emulador puede con ARM; si no, la de pruebas
+adb install -r EditorPDF.apk || { echo "el emulador no ejecuta ARM: se usa la de pruebas"; adb install -r android/app/build/outputs/apk/debug/app-debug.apk; }
 adb logcat -c
 adb shell am start -W -n com.andreshv.editorpdf/.MainActivity
 for i in $(seq 1 45); do

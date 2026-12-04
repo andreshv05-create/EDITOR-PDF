@@ -135,6 +135,11 @@ body.mobile #mSet .opts button.on{background:var(--acc);border-color:var(--acc);
 body.mobile #mSet .line{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;text-align:left;padding:12px 2px;border-bottom:1px solid var(--line);border-radius:0}
 #mSet .line small{color:var(--mut)}
 #mSet .line input{width:100%}
+#mRead{position:fixed;left:8px;right:8px;bottom:84px;z-index:12;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 4px 18px #0007}
+#mRead p{margin:0 0 4px;max-height:4.5em;overflow:auto}
+#mRead small{color:var(--mut)}
+#mRead div{display:flex;justify-content:space-between;gap:6px;margin-top:8px}
+body.mobile #mRead button{border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:42px}
 .out{max-height:50vh;overflow:auto;user-select:text}
 .out table{border-collapse:collapse;width:100%;font-size:13px}
 .out td,.out th{border:1px solid var(--line);padding:4px 6px;text-align:left;word-break:break-all}

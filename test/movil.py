@@ -383,6 +383,34 @@ with sync_playwright() as p:
     pair = pg.evaluate("() => { const c = document.querySelector('#mScanBox canvas'), x = c.getContext('2d'); return [x.getImageData(c.width*.2, c.height/2, 1, 1).data[0], x.getImageData(c.width*.8, c.height/2, 1, 1).data[0]]; }")
     if min(pair) < 235 or abs(pair[0]-pair[1]) > 12: errors.append('sombras: %s' % pair)
     pg.evaluate('window.goBack()')
+    # ---- v1.8 ----
+    # leer en voz alta: el puente se simula
+    c = rl.Canvas(str(OUT/'v.pdf'), pagesize=(612, 792))
+    c.setFont('Helvetica', 12); c.drawString(60, 700, 'Primera frase de prueba.'); c.drawString(60, 670, 'Segunda frase de prueba.'); c.showPage()
+    c.setFont('Helvetica', 12); c.drawString(60, 700, 'Tercera frase en la otra hoja.'); c.save()
+    open_file(OUT/'v.pdf')
+    pg.evaluate("() => { window._said = []; window.Android.speak = (t, l, r, id) => { window._said.push([t, l, r]); window._id = id; }; window.Android.stopSpeaking = () => {}; window.Android.keepAwake = on => window._awake = on; }")
+    more('Asistente'); pg.locator('#mSheet button', has_text='Leer').tap(); pg.wait_for_selector('#mRead'); pg.wait_for_timeout(500)
+    pg.screenshot(path=str(OUT/'z1.png'))
+    for _ in range(2): pg.evaluate('window.spoke(window._id, true)'); pg.wait_for_timeout(600)
+    said = [x[0] for x in pg.evaluate('window._said')]
+    if said != ['Primera frase de prueba.', 'Segunda frase de prueba.', 'Tercera frase en la otra hoja.']: errors.append('lectura: %s' % said)
+    pg.tap('#rPlay'); pg.evaluate('window.spoke(window._id, true)'); pg.wait_for_timeout(300)
+    if len(pg.evaluate('window._said')) != 3: errors.append('pausa no detiene')
+    pg.tap('#rRate'); pg.tap('#rPlay')
+    if pg.evaluate('window._said.at(-1)') [1:] != ['es', 1.25]: errors.append('velocidad: %s' % pg.evaluate('window._said.at(-1)'))
+    pg.evaluate('window.goBack()')
+    if pg.locator('#mRead').count() or pg.evaluate('window._awake') is not False or not pg.locator('.page').count(): errors.append('atrás no cierra solo la lectura')
+    # comprimir hasta un peso
+    pages_ = [Image.effect_noise((1240, 1754), 40).convert('RGB') for _ in range(3)]
+    pages_[0].save(OUT/'pesado.pdf', save_all=True, append_images=pages_[1:], quality=95, resolution=150)
+    def to_size(mb):
+        open_file(OUT/'pesado.pdf'); pg.evaluate('() => { window._saved = []; }')
+        more('Comprimir'); pg.select_option('#oc', 'max'); pg.fill('#mb', str(mb)); pg.tap('#dlg button[value=ok]')
+        pg.wait_for_function('window._saved.length > 0', timeout=120000)
+        return pg.evaluate('window._saved[0][2].length')
+    size = to_size(0.8); print('original', (OUT/'pesado.pdf').stat().st_size, '-> con tope 0.8 MB:', size)
+    if not 0 < size <= 800000: errors.append('no cumple el peso: %s' % size)
     b.close()
 print(errors)
 sys.exit(1 if errors else 0)
