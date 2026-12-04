@@ -1,6 +1,5 @@
-**Android:** descarga `EditorPDF.apk` en el teléfono y ábrelo para instalar.
+**Android:** descarga `EditorPDF.apk` e instálalo encima del anterior.
 **Windows:** descarga `EditorPDF.html` y ábrelo con Edge o Chrome.
 
-**Nuevo en 1.2.0**
-- App de Android: guarda y abre archivos del teléfono y recibe PDF desde otras apps.
-- Pantalla adaptada a celular, con zoom al pellizcar.
+**Corrección 1.2.1**
+- Android: al guardar PDF con imágenes o de cierto tamaño salía "Maximum call stack size exceeded".

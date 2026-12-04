@@ -464,7 +464,7 @@ function nativeSave(bytes, name, mime) {
     savedResolve?.(false);
     savedResolve = resolve;
     Android.begin();
-    for (let i = 0; i < bytes.length; i += 393216) Android.chunk(btoa(String.fromCharCode.apply(null, bytes.subarray(i, i + 393216))));
+    for (let i = 0; i < bytes.length; i += 24576) Android.chunk(btoa(String.fromCharCode.apply(null, bytes.subarray(i, i + 24576))));
     Android.end(name, mime);
   });
 }
