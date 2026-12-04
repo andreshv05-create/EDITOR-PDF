@@ -110,7 +110,7 @@ with sync_playwright() as p:
     # favoritos y tema
     pg.locator('.doc', has_text='a.pdf').last.locator('.star').tap(); pg.wait_for_timeout(500)
     if not pg.locator('.doc').first.locator('.star.fav').count(): errors.append('favorito no queda arriba')
-    pg.tap('#mSettings'); pg.locator('#mSheet button').nth(1).tap(); pg.wait_for_timeout(300)
+    pg.tap('#mSettings'); pg.tap('#mSet [data-theme=light]'); pg.wait_for_timeout(300); pg.tap('#mSetBack')
     if 'light' not in pg.get_attribute('body', 'class'): errors.append('tema claro')
     pg.screenshot(path=str(OUT/'s5.png'))
     # fotos compartidas desde otra app (la app las sirve en /shared?i=N)
@@ -281,7 +281,7 @@ with sync_playwright() as p:
     pg.locator('#mFolders button', has_text='Todos').tap(); pg.wait_for_timeout(300)
     names = pg.locator('.doc b').all_inner_texts(); stamps = pg.evaluate("localStorage.getItem('editorpdf.sellos')")
     pg.evaluate('() => { window._saved = []; }')
-    pg.tap('#mSettings'); pg.locator('#mSheet button', has_text='Respaldar').tap(); pg.fill('#bk1', 'clave larga'); pg.fill('#bk2', 'clave larga'); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(6000)
+    pg.tap('#mSettings'); pg.tap('#setBackup'); pg.fill('#bk1', 'clave larga'); pg.fill('#bk2', 'clave larga'); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(6000)
     backup = last_saved(); (OUT/'x.respaldo').write_bytes(backup)
     if backup[:8] != b'EPDFBK1E' or b'a.pdf' in backup: errors.append('respaldo sin cifrar')
     pg.evaluate("() => new Promise(r => { localStorage.clear(); const q = indexedDB.deleteDatabase('editorpdf'); q.onblocked = q.onsuccess = q.onerror = () => r(); setTimeout(r, 1500); })")
@@ -307,6 +307,82 @@ with sync_playwright() as p:
         else: print('ok   lee el código QR')
     elif os.environ.get('CI'): errors.append('falta el lector QR')
     else: print('(sin lector QR local: se prueba en GitHub)')
+    # ---- v1.7 ----
+    # ajustes
+    fresh(); pg.tap('#mSettings'); pg.screenshot(path=str(OUT/'y1.png'))
+    pg.tap('#mSet [data-filter=gris]'); pg.fill('#setInitials', 'XYZ'); pg.locator('#setInitials').blur()
+    if pg.evaluate("[localStorage.getItem('editorpdf.filtro'), localStorage.getItem('editorpdf.iniciales')]") != ['gris', 'XYZ']: errors.append('ajustes no guardan')
+    pg.tap('#mSet [data-theme=dark]'); pg.screenshot(path=str(OUT/'y2.png')); pg.evaluate('window.goBack()')
+    if pg.locator('#mSet').count(): errors.append('atrás no cierra ajustes')
+    # asistente
+    c = rl.Canvas(str(OUT/'f.pdf'), pagesize=(612, 792))
+    lines = ['Contrato de arrendamiento de equipo de impresión.', 'La renta mensual del equipo de impresión es de $2,450.00 pesos.', 'El contrato inicia el 15 de enero de 2027 y termina el 14/01/2028.',
+             'RFC del proveedor: ABC010203XY9. Correo: ventas@ejemplo.com', 'Teléfono: 662 123 4567', 'La garantía del equipo cubre refacciones y mano de obra.', 'El equipo de impresión se entrega instalado en la oficina.']
+    c.setFont('Helvetica', 12)
+    for i, line in enumerate(lines): c.drawString(60, 720 - i*28, line)
+    c.save()
+    open_file(OUT/'f.pdf')
+    def assist(name):
+        more('Asistente'); pg.locator('#mSheet button', has_text=name).tap(); pg.wait_for_timeout(500)
+    assist('Resumir'); pg.select_option('#sn', '3'); pg.tap('#dlg button[value=ok]'); pg.wait_for_selector('#rCopy')
+    if pg.locator('#dBody li').count() != 3 or 'impresión' not in pg.inner_text('#dBody'): errors.append('resumen: ' + pg.inner_text('#dBody'))
+    pg.tap('#dlg button[value=cancel]'); pg.wait_for_timeout(300)
+    assist('Preguntar'); pg.fill('#t', '¿Qué cubre la garantía?'); pg.tap('#dlg button[value=ok]'); pg.wait_for_selector('#dBody blockquote'); pg.screenshot(path=str(OUT/'y3.png'))
+    if 'refacciones' not in pg.locator('#dBody blockquote').first.inner_text(): errors.append('respuesta: ' + pg.inner_text('#dBody'))
+    pg.locator('#dBody blockquote').first.tap(); pg.wait_for_timeout(300)
+    assist('Sacar datos'); pg.wait_for_selector('#dBody table'); pg.screenshot(path=str(OUT/'y4.png'))
+    table = pg.inner_text('#dBody table')
+    for value in ['$2,450.00', '15 de enero de 2027', '14/01/2028', 'ABC010203XY9', 'ventas@ejemplo.com', '662 123 4567']:
+        if value not in table: errors.append('falta dato ' + value)
+    pg.evaluate('() => { window._saved = []; }'); pg.tap('#rSave'); pg.wait_for_timeout(1500)
+    if pg.evaluate('window._saved[0] && window._saved[0][1]') != 'text/csv': errors.append('no guarda la tabla')
+    # traducción: el puente se simula; la real se prueba en el emulador
+    pg.evaluate("() => { window.Android.translate = (j, f, t) => { window._asked = [JSON.parse(j).length, f, t]; setTimeout(() => window.translated(true, ['Texto traducido']), 100); }; }")
+    assist('Traducir'); pg.tap('#dlg button[value=ok]'); pg.wait_for_selector('#rCopy')
+    if 'Texto traducido' not in pg.inner_text('#dBody') or pg.evaluate('window._asked')[1:] != ['en', 'es']: errors.append('traducir')
+    pg.tap('#dlg button[value=cancel]'); pg.wait_for_timeout(300)
+    # borrador mágico: una mancha sobre la hoja y un objeto sobre fondo con textura
+    sheet_ = Image.new('RGB', (1000, 1300), (238, 234, 224)); d = ImageDraw.Draw(sheet_)
+    for i in range(6): d.line([(120, 200+i*60), (880, 200+i*60)], fill=(30, 30, 30), width=10)
+    d.ellipse((430, 800, 570, 940), fill=(120, 70, 30)); sheet_.save(OUT/'mancha.png')
+    tex = Image.new('RGB', (1000, 1300)); d = ImageDraw.Draw(tex)
+    for x in range(0, 1000, 40): d.rectangle((x, 0, x+19, 1300), fill=(60, 120, 60)); d.rectangle((x+20, 0, x+39, 1300), fill=(200, 210, 150))
+    d.rectangle((440, 600, 560, 720), fill=(220, 20, 20)); tex.save(OUT/'objeto.png')
+    def paint_and_erase(path, mode, region, shot):
+        fresh(); pg.set_input_files('#fOpen', str(path)); pg.wait_for_selector('.page'); pg.wait_for_timeout(1000)
+        pg.tap('#mEdit'); pg.locator('#mSheet button', has_text='Borrador').tap(); pg.wait_for_selector('#mErase')
+        pg.tap('#mMode' + mode); pg.locator('#mFilters button', has_text='Grueso').tap()
+        r = pg.locator('#mScanBox canvas').first.bounding_box()
+        W, H = 612, 792; k = min(W/1000, H/1300); ox, oy = (W-1000*k)/2, (H-1300*k)/2
+        to = lambda x, y: (r['x'] + (ox + x*k)/W*r['width'], r['y'] + (oy + y*k)/H*r['height'])
+        x0, y0, x1, y1 = region
+        y = y0
+        while y <= y1:
+            pg.mouse.move(*to(x0, y)); pg.mouse.down(); pg.mouse.move(*to(x1, y), steps=6); pg.mouse.up(); y += 30
+        pg.screenshot(path=str(OUT/(shot+'a.png')))
+        pg.tap('#mErase'); pg.wait_for_function("!document.querySelector('#mScan.busy')", timeout=60000); pg.wait_for_timeout(500)
+        pg.screenshot(path=str(OUT/(shot+'b.png')))
+        probe = """([x, y]) => { const c = document.querySelector('#mScanBox canvas'); return [...c.getContext('2d').getImageData(x * c.width, y * c.height, 1, 1).data].slice(0, 3); }"""
+        colour = pg.evaluate(probe, [(ox + (x0+x1)/2*k)/W, (oy + (y0+y1)/2*k)/H])
+        pg.tap('#mEraseDone'); pg.wait_for_timeout(1000)
+        if pg.locator('.page svg image').count() < 1: errors.append('borrador: no sustituyó la página')
+        return colour
+    paper = paint_and_erase(OUT/'mancha.png', 'Paper', (440, 800, 560, 940), 'y5')
+    print('mancha borrada, color:', paper)
+    if not (paper[0] > 220 and paper[1] > 215 and paper[2] > 205): errors.append('la mancha sigue: %s' % paper)
+    photo_ = paint_and_erase(OUT/'objeto.png', 'Photo', (430, 590, 570, 730), 'y6')
+    print('objeto borrado, color:', photo_)
+    if photo_[0] > 210 and photo_[1] < 80: errors.append('el objeto sigue')
+    # sombras
+    shade = Image.new('RGB', (1000, 1300)); d = ImageDraw.Draw(shade)
+    for x in range(1000): d.line([(x, 0), (x, 1300)], fill=(230 - x//8,)*3)
+    shade.save(OUT/'sombra.png')
+    fresh(); pg.set_input_files('#fOpen', str(OUT/'sombra.png')); pg.wait_for_selector('.page'); pg.wait_for_timeout(1000)
+    pg.tap('#mEdit'); pg.locator('#mSheet button', has_text='Borrador').tap(); pg.wait_for_selector('#mShadows'); pg.tap('#mShadows'); pg.wait_for_timeout(300)
+    pg.wait_for_function("!document.querySelector('#mScan.busy')", timeout=60000)
+    pair = pg.evaluate("() => { const c = document.querySelector('#mScanBox canvas'), x = c.getContext('2d'); return [x.getImageData(c.width*.2, c.height/2, 1, 1).data[0], x.getImageData(c.width*.8, c.height/2, 1, 1).data[0]]; }")
+    if min(pair) < 235 or abs(pair[0]-pair[1]) > 12: errors.append('sombras: %s' % pair)
+    pg.evaluate('window.goBack()')
     b.close()
 print(errors)
 sys.exit(1 if errors else 0)

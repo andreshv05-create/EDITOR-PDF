@@ -472,6 +472,7 @@ async function improveScan() {
       const v = viewport(p, 1), id = 'i' + nid(), page = blankPage(v.width, v.height);
       images.set(id, { url: canvas.toDataURL('image/jpeg', .9), w: canvas.width, h: canvas.height });
       page.anns.push({ id: nid(), type: 'image', m: [1, 0, 0, -1, 0, v.height], img: id, x: 0, y: 0, w: v.width, h: v.height });
+      markCensored(p);
       done.set(p.id, page); angles.push(angle.toFixed(1) + '°');
     }
     commit(before);

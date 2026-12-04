@@ -736,6 +736,8 @@ function clean(s) {
 const color = h => rgb(...[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255));
 
 const hasRedact = p => p.anns.some(a => a.type === 'redact');
+// al sustituir una página censurada por una imagen, el resto de su PDF debe seguir saliendo como imagen
+const markCensored = p => { if (p.src && hasRedact(p)) sources.get(p.src).censored = true; };
 async function renderCanvas(p, s) { const c = document.createElement('canvas'); await paint(c, p, s); return c; }
 
 // Censura: se arma la página completa (con todo lo agregado), se convierte a imagen
@@ -773,6 +775,7 @@ async function buildPdf(list, inner = false, small = null) {
   // Si un PDF tiene alguna censura, TODAS sus páginas se guardan como imagen:
   // las páginas de un PDF pueden compartir objetos y arrastrar lo censurado.
   const tainted = new Set(inner ? [] : [...pages, ...list].filter(p => p.src && hasRedact(p)).map(p => p.src));
+  if (!inner) for (const [id, s] of sources) if (s.censored) tainted.add(id);
   const flat = p => !inner && (hasRedact(p) || tainted.has(p.src));
   const locked = p => p.src && !flat(p) && sources.get(p.src).encrypted;   // no se puede copiar: va como imagen
 

@@ -18,7 +18,7 @@ Abre https://andreshv05-create.github.io/EDITOR-PDF/ en Edge o Chrome y pulsa **
 
 ## Funciones
 
-Unir, ordenar y dividir páginas; editar y agregar texto; OCR sin internet; buscar; resaltar, dibujar y censurar; firmas y sellos; formularios; numeración y marca de agua; comprimir, exportar y proteger con contraseña; enderezar escaneos; imprimir.
+Unir, ordenar y dividir páginas; editar y agregar texto; OCR sin internet; buscar; resaltar, dibujar y censurar; firmas y sellos; formularios; numeración y marca de agua; comprimir, exportar y proteger con contraseña; enderezar escaneos; imprimir. En Android además: escáner, borrador mágico, resumen, preguntas, datos a tabla y traducción (con Google ML Kit; los idiomas se descargan la primera vez).
 
 En el teléfono además: escanear con la cámara, borrador automático, bloqueo con huella, relleno rápido, favoritos, carpetas, credencial por ambos lados en una hoja, filtros de escaneo, firma desde una foto, selección múltiple, respaldo con contraseña, rúbrica en todas las páginas, recorte, lector de QR y tema claro u oscuro. Exporta también a Word (solo texto).
 

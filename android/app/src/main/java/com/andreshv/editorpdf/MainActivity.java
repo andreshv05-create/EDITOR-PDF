@@ -47,6 +47,15 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import android.content.pm.ApplicationInfo;
+
+import com.google.mlkit.common.model.RemoteModelManager;
+import com.google.mlkit.nl.translate.TranslateLanguage;
+import com.google.mlkit.nl.translate.TranslateRemoteModel;
+import com.google.mlkit.nl.translate.Translation;
+import com.google.mlkit.nl.translate.Translator;
+import com.google.mlkit.nl.translate.TranslatorOptions;
+
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -210,6 +219,38 @@ public class MainActivity extends Activity {
         shared = null;
     }
 
+    /* ---------- traducción ---------- */
+    private void translateNext(Translator translator, JSONArray input, JSONArray output, int i) {
+        if (isDestroyed()) {
+            translator.close();
+            return;
+        }
+        if (i >= input.length()) {
+            translator.close();
+            web.evaluateJavascript("window.translated(true, " + output + ")", null);
+            return;
+        }
+        String text = input.optString(i);
+        if (i % 5 == 0) web.evaluateJavascript("window.translationStep(" + (i + 1) + ", " + input.length() + ")", null);
+        if (text.isEmpty()) {
+            output.put("");
+            translateNext(translator, input, output, i + 1);
+            return;
+        }
+        translator.translate(text)
+                .addOnSuccessListener(result -> {
+                    output.put(result);
+                    translateNext(translator, input, output, i + 1);
+                })
+                .addOnFailureListener(e -> translationFailed(translator, e));
+    }
+
+    private void translationFailed(Translator translator, Exception e) {
+        if (translator != null) translator.close();
+        Log.w("EditorPDF", "traducción", e);
+        web.evaluateJavascript("window.translated(false, " + JSONObject.quote(String.valueOf(e.getMessage())) + ")", null);
+    }
+
     /* ---------- accesos directos del icono ---------- */
     private void takeShortcut(Intent intent) {
         String action = intent.getAction();
@@ -332,7 +373,14 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface
         public void ready() {
-            runOnUiThread(() -> { pageReady = true; deliverShared(); deliverShortcut(); });
+            runOnUiThread(() -> {
+                pageReady = true;
+                deliverShared();
+                deliverShortcut();
+                // solo en la compilación de pruebas (la publicada no es "debuggable")
+                if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && getIntent().getBooleanExtra("autoprueba", false))
+                    web.evaluateJavascript("window.selfTest()", null);
+            });
         }
 
         /** Abre la cámara del teléfono; la foto queda en un archivo temporal de la app. */
@@ -438,6 +486,36 @@ public class MainActivity extends Activity {
             for (int i = 1; i < uris.size(); i++) clip.addItem(new ClipData.Item(uris.get(i)));
             send.setClipData(clip);
             runOnUiThread(() -> startActivity(Intent.createChooser(send, "Compartir")));
+        }
+
+        /** Traduce una lista de frases en el teléfono; descarga el idioma si falta. */
+        @JavascriptInterface
+        public void translate(String json, String from, String to) {
+            runOnUiThread(() -> {
+                try {
+                    JSONArray input = new JSONArray(json);
+                    String source = TranslateLanguage.fromLanguageTag(from), target = TranslateLanguage.fromLanguageTag(to);
+                    if (source == null || target == null) throw new IllegalArgumentException("idioma no disponible");
+                    Translator translator = Translation.getClient(new TranslatorOptions.Builder()
+                            .setSourceLanguage(source).setTargetLanguage(target).build());
+                    web.evaluateJavascript("window.translationStep(0, 0)", null);
+                    translator.downloadModelIfNeeded()
+                            .addOnSuccessListener(done -> translateNext(translator, input, new JSONArray(), 0))
+                            .addOnFailureListener(e -> translationFailed(translator, e));
+                } catch (Exception e) {
+                    translationFailed(null, e);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void deleteLanguages() {
+            RemoteModelManager models = RemoteModelManager.getInstance();
+            models.getDownloadedModels(TranslateRemoteModel.class).addOnSuccessListener(found -> {
+                for (TranslateRemoteModel model : found)
+                    if (!TranslateLanguage.ENGLISH.equals(model.getLanguage())) models.deleteDownloadedModel(model);
+                Toast.makeText(MainActivity.this, "Idiomas descargados borrados", Toast.LENGTH_SHORT).show();
+            });
         }
 
         /** Comparte el archivo recibido por partes. */

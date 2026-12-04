@@ -15,6 +15,8 @@ if (isMobile) {
     form: 'M4 4h16v16H4zM8 9h8M8 13h8M8 17h4', split: 'M12 3v18M8 8l-4 4 4 4M16 8l4 4-4 4', export: 'M12 4v11M8 11l4 4 4-4M5 20h14',
     scan: 'M6 3h12l-2 18H4zM9 8h6M8 12h6', star: 'M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2-5.600-3.100-5.600 3.100 1.300-6.200L3 9.500l6.300-.7z',
     gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', print: 'M7 8V3h10v5M5 8h14v9h-3M8 14h8v7H8zM8 17H5V8',
+    wand: 'M4 20L15 9M14 4v3M19 9h-3M18 4l-2 2M9 5h2M20 14v2', summary: 'M5 6h14M5 10h14M5 14h9M5 18h6', table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
+    globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
     crop: 'M7 3v14h14M3 7h14v14', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 17v3h-3', unlock: 'M6 11h12v9H6zM9 11V8a3 3 0 016-1',
     card: 'M3 6h18v12H3zM6 10h5v5H6zM14 10h4M14 14h4', folder: 'M3 6h7l2 2h9v11H3z',
     date: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', check: 'M4 13l5 5L20 6', cross: 'M6 6l12 12M18 6L6 18', number: 'M9 4L7 20M17 4l-2 16M4 9h16M3 15h16', water: 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13',
@@ -57,13 +59,13 @@ if (isMobile) {
   /* barra inferior */
   const bar = $('#mBottom');
   button(bar, 'edit', 'Editar', sheet('Editar', [['edit', 'Editar texto', useTool('edit')], ['text', 'Agregar texto', useTool('text')],
-    ['ocr', 'Reconocer texto (OCR)', click('#bOcr')], ['image', 'Insertar imagen', click('#bImg')], ['cover', 'Tapar', useTool('white')], ['lock', 'Censurar', useTool('redact')]]), 'mEdit');
+    ['ocr', 'Reconocer texto (OCR)', click('#bOcr')], ['wand', 'Borrador mágico', () => magicEraser()], ['image', 'Insertar imagen', click('#bImg')], ['cover', 'Tapar', useTool('white')], ['lock', 'Censurar', useTool('redact')]]), 'mEdit');
   button(bar, 'highlight', 'Resaltar', () => (tool === 'highlight' ? setTool('select') : useTool('highlight')()), 'mHigh');
   button(bar, 'draw', 'Dibujar', sheet('Dibujar', [['draw', 'Lápiz', useTool('pen')], ['line', 'Línea', useTool('line')], ['arrow', 'Flecha', useTool('arrow')], ['rect', 'Rectángulo', useTool('rect')]]), 'mDraw');
   button(bar, 'sign', 'Firmar', sheet('Rellenar y firmar', [['sign', 'Firmas y sellos', click('#bSign')], ['date', 'Poner fecha', () => quick('date')], ['check', 'Marcar con ✓', () => quick('check')],
     ['cross', 'Marcar con ✗', () => quick('cross')], ['pages', 'Rúbrica en todas las páginas', () => rubric()], ['text', 'Poner iniciales', () => quick('initials')], ['form', 'Llenar formulario', click('#bForm')], ['text', 'Escribir encima', useTool('text')]]), 'mFirm');
   button(bar, 'pages', 'Páginas', () => body.classList.toggle('side-open'), 'mPages');
-  button(bar, 'more', 'Más', sheet('Más herramientas', [['join', 'Unir otro PDF o imagen', click('#bAdd')], ['lock', 'Comprimir o poner contraseña', click('#bSaveAs')],
+  button(bar, 'more', 'Más', sheet('Más herramientas', [['wand', 'Asistente: resumir, preguntar, traducir…', () => assistant()], ['join', 'Unir otro PDF o imagen', click('#bAdd')], ['lock', 'Comprimir o poner contraseña', click('#bSaveAs')],
     ['split', 'Dividir', click('#bSplit')], ['export', 'Exportar a imagen o texto', click('#bExport')], ['scan', 'Mejorar escaneo', click('#bScan')],
     ['number', 'Numerar páginas', click('#bNums')], ['water', 'Marca de agua', click('#bMark')],
     ['print', 'Imprimir', () => printDocument()], ['text', 'Cambiar nombre', () => rename()], ['camera', 'Agregar páginas escaneadas', () => scanner.start(true)],
@@ -292,6 +294,7 @@ if (isMobile) {
   window.goBack = () => {
     if (scanner.open()) scanner.back();
     else if ($('#mScan')) $('#mScan').remove();
+    else if ($('#mSet') && !$('#dlg').open && !body.classList.contains('sheet-open')) $('#mSet').remove();
     else if ($('#dlg').open) $('#dlg').close('cancel');
     else if (body.classList.contains('sheet-open')) closeSheet();
     else if (body.classList.contains('side-open')) body.classList.remove('side-open');
@@ -396,7 +399,7 @@ if (isMobile) {
       const used = new Set(pages.map(p => p.src).filter(Boolean));
       const pictures = new Set(pages.flatMap(p => p.anns.map(a => a.img)).filter(Boolean));
       const data = { fileName, docFolder, state, date: Date.now(), uid,
-        sources: [...used].map(id => [id, { bytes: sources.get(id).bytes, name: sources.get(id).name }]),
+        sources: [...used].map(id => [id, { bytes: sources.get(id).bytes, name: sources.get(id).name, censored: sources.get(id).censored }]),
         images: [...pictures].map(id => [id, images.get(id)]) };
       return (writing = run('readwrite', s => s.put(data, 'actual'), 'draft').catch(e => { last = ''; console.warn('borrador', e); }));
     };
@@ -410,7 +413,7 @@ if (isMobile) {
         uid = Math.max(uid, data.uid) + 1;
         const ids = new Map();
         sources.clear(); images.clear();
-        for (const [old, s] of data.sources) ids.set(old, await loadSource(s.bytes, s.name));
+        for (const [old, s] of data.sources) { const id = await loadSource(s.bytes, s.name); sources.get(id).censored = s.censored; ids.set(old, id); }
         for (const [id, im] of data.images) images.set(id, im);
         pages = JSON.parse(data.state);
         pages.forEach(p => { if (p.src) p.src = ids.get(p.src); });
@@ -746,18 +749,8 @@ if (isMobile) {
   }
   const chooseTheme = value => () => { theme = value; try { localStorage.setItem('editorpdf.tema', value); } catch {} applyTheme(); };
   dark.addEventListener('change', applyTheme);
-  button(head, 'gear', '', () => {
-    const items = [['water', `Tema oscuro${theme === 'dark' ? ' ✓' : ''}`, chooseTheme('dark')],
-      ['water', `Tema claro${theme === 'light' ? ' ✓' : ''}`, chooseTheme('light')],
-      ['water', `Según el teléfono${theme === 'auto' ? ' ✓' : ''}`, chooseTheme('auto')]];
-    if (window.Android?.setLock) {
-      const on = Android.lockEnabled();
-      items.push(['lock', on ? 'Quitar bloqueo con huella' : 'Bloquear con huella', () => Android.setLock(!on)]);
-    }
-    items.push(['save', 'Respaldar mis documentos y firmas', () => backup()], ['open', 'Restaurar un respaldo', () => restorePicker.click()]);
-    sheet('Ajustes', items)();
-  }, 'mSettings');
-  window.lockChanged = on => status(on ? 'Bloqueo activado.' : 'Bloqueo desactivado.');
+  button(head, 'gear', '', () => openSettings(), 'mSettings');
+  window.lockChanged = on => { status(on ? 'Bloqueo activado.' : 'Bloqueo desactivado.'); if ($('#mSet')) openSettings(); };
   applyTheme();
 
   /* ---------- seleccionar varios ---------- */
@@ -1067,6 +1060,471 @@ if (isMobile) {
     closeSheet();
     if (name === 'card') scanner.card(); else scanner.start();
   };
+
+  /* ---------- borrador mágico: rellena lo marcado con lo que hay alrededor (todo en el teléfono) ---------- */
+  async function magicEraser() {
+    const p = page(cur);
+    if (!p) return;
+    status('Preparando página…');
+    const vp = viewport(p, 1);
+    let work = await renderFull(p, Math.min(200 / 72, 2000 / Math.max(vp.width, vp.height)));
+    status('Listo.');
+    const history_ = [];
+    let mode = 'paper', size = 28, changed = false;
+    const screen = Object.assign(document.createElement('div'), { id: 'mScan' });
+    screen.innerHTML = '<p>Pinta con el dedo lo que quieras quitar y pulsa Borrar.</p><div id="mScanArea"><div id="mScanBox"></div></div><div id="mFilters"></div><div id="mScanBar"></div>';
+    document.body.appendChild(screen);
+    const area = screen.querySelector('#mScanArea'), holder = screen.querySelector('#mScanBox'), options = screen.querySelector('#mFilters'), bar = screen.querySelector('#mScanBar');
+    const add = (parent, label, action, id, primary) => parent.appendChild(Object.assign(document.createElement('button'),
+      { type: 'button', textContent: label, onclick: action, id: id ?? '', className: primary ? 'primary' : '' }));
+    const k = Math.min((area.clientWidth - 36) / work.width, (area.clientHeight - 36) / work.height);
+    const view = canvasOf(Math.round(work.width * k), Math.round(work.height * k)), mask = canvasOf(work.width, work.height);
+    mask.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;opacity:.5';
+    holder.append(view, mask);
+    const show = () => view.getContext('2d').drawImage(work, 0, 0, view.width, view.height);
+    show();
+    const mx = mask.getContext('2d');
+    const clear = () => mx.clearRect(0, 0, mask.width, mask.height);
+    let last = null;
+    const at = e => { const r = mask.getBoundingClientRect(); return [(e.clientX - r.left) * work.width / r.width, (e.clientY - r.top) * work.height / r.height]; };
+    const dab = (a, b) => {
+      mx.strokeStyle = '#ff2d55'; mx.lineCap = mx.lineJoin = 'round'; mx.lineWidth = size / k;
+      mx.beginPath(); mx.moveTo(...a); mx.lineTo(b[0] + .01, b[1]); mx.stroke();
+    };
+    holder.onpointerdown = e => { last = at(e); holder.setPointerCapture(e.pointerId); dab(last, last); };
+    holder.onpointermove = e => { if (last) { const now = at(e); dab(last, now); last = now; } };
+    holder.onpointerup = holder.onpointercancel = () => last = null;
+
+    const chips = () => {
+      options.innerHTML = '';
+      const chip = (label, on, action, id) => add(options, label, () => { action(); chips(); }, id).classList.toggle('on', on);
+      chip('Hoja', mode === 'paper', () => mode = 'paper', 'mModePaper');
+      chip('Foto', mode === 'photo', () => mode = 'photo', 'mModePhoto');
+      for (const [label, value] of [['Fino', 14], ['Medio', 28], ['Grueso', 52]]) chip(label, size === value, () => size = value);
+    };
+    chips();
+    const step = (label, worker) => async () => {
+      screen.classList.add('busy');
+      status(label);
+      await new Promise(r => setTimeout(r, 30));   // deja pintar el aviso
+      try {
+        const next = worker();
+        if (next) { history_.push(work); if (history_.length > 6) history_.shift(); work = next; changed = true; clear(); show(); status('Listo.'); }
+        else status('Primero pinta sobre lo que quieras quitar.');
+      } catch (e) { console.error(e); alert('No se pudo borrar: ' + e.message); }
+      screen.classList.remove('busy');
+    };
+    add(bar, 'Cancelar', () => screen.remove());
+    add(bar, 'Deshacer', () => { if (history_.length) { work = history_.pop(); show(); } clear(); }, 'mEraseUndo');
+    add(bar, 'Quitar sombras', step('Quitando sombras…', () => removeShadows(work)), 'mShadows');
+    add(bar, 'Borrar', step('Borrando…', () => erase(work, mx.getImageData(0, 0, mask.width, mask.height).data, mode)), 'mErase', true);
+    add(bar, 'Terminar', () => {
+      screen.remove();
+      if (!changed) return;
+      commit();
+      markCensored(p);
+      const id = 'i' + nid(), v = viewport(p, 1), flat = blankPage(v.width, v.height);
+      images.set(id, { url: work.toDataURL('image/jpeg', .92), w: work.width, h: work.height });
+      flat.anns.push({ id: nid(), type: 'image', m: [1, 0, 0, -1, 0, v.height], img: id, x: 0, y: 0, w: v.width, h: v.height });
+      pages = pages.map(q => (q.id === p.id ? flat : q));
+      cur = flat.id; sel = null; refresh(); sync(); draft.later();
+      status('Listo. La página quedó como imagen; usa el OCR si necesitas buscar texto.');
+    }, 'mEraseDone', true);
+  }
+  function erase(src, painted, mode) {
+    const W = src.width, H = src.height;
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (painted[(y * W + x) * 4 + 3] > 20) {
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    if (x1 < 0) return null;
+    // zona de trabajo: lo marcado más un margen de dónde copiar
+    const pad = mode === 'paper' ? 24 : Math.round(Math.max(60, Math.max(x1 - x0, y1 - y0) * .9));
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W, x1 + pad + 1); y1 = Math.min(H, y1 + pad + 1);
+    const w = x1 - x0, h = y1 - y0;
+    const out = canvasOf(W, H), ox = out.getContext('2d');
+    ox.drawImage(src, 0, 0);
+    const img = ox.getImageData(x0, y0, w, h), mask = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) mask[y * w + x] = painted[((y + y0) * W + x + x0) * 4 + 3] > 20 ? 1 : 0;
+    if (mode === 'paper') fillPaper(img.data, mask, w, h);
+    else fillTexture(img, mask, w, h);
+    ox.putImageData(img, x0, y0);
+    return out;
+  }
+  // hoja: se rellena con el color del papel de alrededor (ignorando la tinta), con su mismo grano
+  function fillPaper(d, mask, w, h) {
+    const light = i => d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11;
+    const ring = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (mask[i]) continue;
+      let near = false;
+      for (const [dx, dy] of [[8, 0], [-8, 0], [0, 8], [0, -8], [3, 3], [-3, -3], [3, -3], [-3, 3]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && mask[ny * w + nx]) { near = true; break; }
+      }
+      if (near) ring.push(i);
+    }
+    if (!ring.length) for (let i = 0; i < w * h; i++) if (!mask[i]) ring.push(i);
+    if (!ring.length) return;
+    const levels = ring.map(light).sort((a, b) => a - b), paper = levels[Math.floor(levels.length * .7)] - 28;
+    let samples = ring.filter(i => light(i) >= paper);
+    const every = Math.max(1, Math.floor(samples.length / 160));
+    const grain = samples.filter((_, n) => n % 7 === 0).map(i => light(i));
+    const mean = grain.reduce((a, b) => a + b, 0) / (grain.length || 1);
+    const noise = Math.min(6, Math.sqrt(grain.reduce((a, b) => a + (b - mean) ** 2, 0) / (grain.length || 1)));
+    samples = samples.filter((_, n) => n % every === 0).map(i => [i % w, (i / w) | 0, d[i * 4], d[i * 4 + 1], d[i * 4 + 2]]);
+    for (let i = 0; i < w * h; i++) {
+      if (!mask[i]) continue;
+      const x = i % w, y = (i / w) | 0;
+      let r = 0, g = 0, b = 0, total = 0;
+      for (const [sx, sy, sr, sg, sb] of samples) {
+        const q = (sx - x) ** 2 + (sy - y) ** 2, weight = 1 / (q * q + 1);
+        r += sr * weight; g += sg * weight; b += sb * weight; total += weight;
+      }
+      const n = (Math.random() - .5) * noise * 2;
+      d[i * 4] = r / total + n; d[i * 4 + 1] = g / total + n; d[i * 4 + 2] = b / total + n;
+    }
+  }
+  // foto: copia parches parecidos de alrededor, de lo grueso a lo fino
+  function fillTexture(img, mask, w, h) {
+    const k = Math.min(1, 420 / Math.max(w, h));
+    const full = canvasOf(w, h);
+    full.getContext('2d').putImageData(img, 0, 0);
+    const maskFull = canvasOf(w, h), mf = maskFull.getContext('2d'), md = mf.createImageData(w, h);
+    for (let i = 0; i < w * h; i++) md.data[i * 4 + 3] = mask[i] ? 255 : 0;
+    mf.putImageData(md, 0, 0);
+    const levels = [];
+    for (let s = k; ; s /= 2) {
+      const lw = Math.max(1, Math.round(w * s)), lh = Math.max(1, Math.round(h * s));
+      const c = canvasOf(lw, lh), cx = c.getContext('2d'), m = canvasOf(lw, lh), mx = m.getContext('2d');
+      cx.drawImage(full, 0, 0, lw, lh); mx.drawImage(maskFull, 0, 0, lw, lh);
+      const a = mx.getImageData(0, 0, lw, lh).data, hole = new Uint8Array(lw * lh);
+      for (let i = 0; i < lw * lh; i++) hole[i] = a[i * 4 + 3] > 8 ? 1 : 0;
+      levels.push({ w: lw, h: lh, d: cx.getImageData(0, 0, lw, lh).data, hole });
+      if (Math.min(lw, lh) < 48 || levels.length === 5) break;
+    }
+    let previous = null;
+    for (let level = levels.length - 1; level >= 0; level--) { patchFill(levels[level], previous); previous = levels[level]; }
+    const done = canvasOf(previous.w, previous.h);
+    done.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(previous.d), previous.w, previous.h), 0, 0);
+    const big = canvasOf(w, h), bx = big.getContext('2d');
+    bx.drawImage(done, 0, 0, w, h);
+    const filled = bx.getImageData(0, 0, w, h).data;
+    for (let i = 0; i < w * h; i++) if (mask[i]) for (let c = 0; c < 3; c++) img.data[i * 4 + c] = filled[i * 4 + c];
+  }
+  function patchFill(level, coarse) {
+    const { w, h, d, hole } = level, R = 3;
+    const targets = [];
+    for (let i = 0; i < w * h; i++) if (hole[i]) targets.push(i);
+    if (!targets.length) return;
+    // centros desde los que se puede copiar: su parche no toca lo marcado
+    const valid = new Uint8Array(w * h), sources_ = [];
+    for (let y = R; y < h - R; y++) for (let x = R; x < w - R; x++) {
+      let clean_ = true;
+      for (let dy = -R; dy <= R && clean_; dy++) for (let dx = -R; dx <= R; dx++) if (hole[(y + dy) * w + x + dx]) { clean_ = false; break; }
+      if (clean_) { valid[y * w + x] = 1; sources_.push(y * w + x); }
+    }
+    if (!sources_.length) { fillPaper(d, hole, w, h); return; }
+    const nnf = new Int32Array(w * h), cost = new Float64Array(w * h);
+    const any = () => sources_[(Math.random() * sources_.length) | 0];
+    if (coarse) {
+      for (const i of targets) {
+        const x = i % w, y = (i / w) | 0, cx = Math.min(coarse.w - 1, x >> 1), cy = Math.min(coarse.h - 1, y >> 1);
+        const j = (cy * coarse.w + cx) * 4;
+        d[i * 4] = coarse.d[j]; d[i * 4 + 1] = coarse.d[j + 1]; d[i * 4 + 2] = coarse.d[j + 2];
+      }
+    } else fillPaper(d, hole, w, h);
+    const distance = (t, s, limit) => {
+      const tx = t % w, ty = (t / w) | 0;
+      let sum = 0, n = 0;
+      for (let dy = -R; dy <= R; dy++) {
+        const y = ty + dy;
+        if (y < 0 || y >= h) continue;
+        for (let dx = -R; dx <= R; dx++) {
+          const x = tx + dx;
+          if (x < 0 || x >= w) continue;
+          const a = (y * w + x) * 4, b = (s + dy * w + dx) * 4;
+          sum += (d[a] - d[b]) ** 2 + (d[a + 1] - d[b + 1]) ** 2 + (d[a + 2] - d[b + 2]) ** 2;
+          n++;
+        }
+        if (sum > limit * 49) return Infinity;
+      }
+      return sum / n;
+    };
+    const consider = (t, s) => {
+      if (!valid[s]) return;
+      const c = distance(t, s, cost[t]);
+      if (c < cost[t]) { cost[t] = c; nnf[t] = s; }
+    };
+    for (const t of targets) nnf[t] = any();
+    for (let round = 0; round < 4; round++) {
+      for (const t of targets) cost[t] = distance(t, nnf[t], Infinity);
+      for (let it = 0; it < 4; it++) {
+        const forward = it % 2 === 0, step = forward ? 1 : -1;
+        for (let n = 0; n < targets.length; n++) {
+          const t = targets[forward ? n : targets.length - 1 - n], x = t % w, y = (t / w) | 0;
+          if (x - step >= 0 && x - step < w && hole[t - step]) consider(t, nnf[t - step] + step);
+          if (y - step >= 0 && y - step < h && hole[t - step * w]) consider(t, nnf[t - step * w] + step * w);
+          for (let radius = Math.max(w, h); radius >= 1; radius >>= 1) {
+            const sx = (nnf[t] % w) + (((Math.random() * 2 - 1) * radius) | 0), sy = ((nnf[t] / w) | 0) + (((Math.random() * 2 - 1) * radius) | 0);
+            if (sx >= R && sy >= R && sx < w - R && sy < h - R) consider(t, sy * w + sx);
+          }
+        }
+      }
+      // cada punto toma el promedio de lo que proponen los parches que lo cubren
+      const sum = new Float64Array(w * h * 4);
+      for (const t of targets) {
+        const x = t % w, y = (t / w) | 0, weight = 1 / (1 + cost[t] / 400);
+        for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+          const px = x + dx, py = y + dy;
+          if (px < 0 || py < 0 || px >= w || py >= h || !hole[py * w + px]) continue;
+          const i = (py * w + px) * 4, s = (nnf[t] + dy * w + dx) * 4;
+          sum[i] += d[s] * weight; sum[i + 1] += d[s + 1] * weight; sum[i + 2] += d[s + 2] * weight; sum[i + 3] += weight;
+        }
+      }
+      for (const t of targets) if (sum[t * 4 + 3]) for (let c = 0; c < 3; c++) d[t * 4 + c] = sum[t * 4 + c] / sum[t * 4 + 3];
+    }
+  }
+  // sombras: se calcula la luz del papel por zonas y se compensa
+  function removeShadows(src) {
+    const W = src.width, H = src.height, k = 160 / Math.max(W, H), w = Math.max(4, Math.round(W * k)), h = Math.max(4, Math.round(H * k));
+    const small = canvasOf(w, h), sx = small.getContext('2d');
+    sx.drawImage(src, 0, 0, w, h);
+    const s = sx.getImageData(0, 0, w, h);
+    // el más claro de la vecindad (así no cuenta la tinta) y luego se suaviza
+    const spread = (from, pick) => {
+      const to = new Uint8ClampedArray(from);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) {
+        const values = [];
+        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) values.push(from[(Math.max(0, Math.min(h - 1, y + dy)) * w + Math.max(0, Math.min(w - 1, x + dx))) * 4 + c]);
+        to[(y * w + x) * 4 + c] = pick(values);
+      }
+      return to;
+    };
+    const light = spread(spread(s.data, v => Math.max(...v)), v => v.reduce((a, b) => a + b, 0) / v.length);
+    s.data.set(light);
+    sx.putImageData(s, 0, 0);
+    const big = canvasOf(W, H), bx = big.getContext('2d');
+    bx.drawImage(small, 0, 0, W, H);
+    const bg = bx.getImageData(0, 0, W, H).data;
+    const out = canvasOf(W, H), ox = out.getContext('2d');
+    ox.drawImage(src, 0, 0);
+    const img = ox.getImageData(0, 0, W, H), d = img.data;
+    for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) d[i + c] = d[i + c] * 250 / Math.max(60, bg[i + c]);
+    ox.putImageData(img, 0, 0);
+    return out;
+  }
+
+  /* ---------- asistente: resumen, respuestas, datos y traducción, sin enviar nada ---------- */
+  const STOP = new Set(('a al algo ante antes aqui asi aun cada como con contra cual cuales cuando de del desde donde dos el ella ellas ellos en entre era es esa ese eso esta estan estar este esto estos fue fueron ha han hasta hay la las le les lo los mas me mi mis muy no nos o os otra otro para pero poco por porque puede que quien se sea segun ser si sin sobre son su sus tal tambien tan te tiene todo todos tu un una unas uno unos y ya ' +
+    'the of and to in is are was were be been it its this that these those for on with as by at from or an not have has had will would can could their they them there which who what when where how all any').split(' '));
+  const words = s => (fold(s).match(/[a-zñ0-9]{2,}/g) ?? []);
+  const stems = s => words(s).filter(w => !STOP.has(w)).map(w => w.slice(0, 6));
+  async function documentText() {
+    const out = [];
+    for (const [n, p] of pages.entries()) {
+      status(`Leyendo página ${n + 1} de ${pages.length}…`);
+      out.push(await pageText(p));
+    }
+    status('Listo.');
+    if (out.some(t => t.trim())) return out;
+    alert('Este documento no tiene texto.\nSi es un escaneo, usa primero Editar → Reconocer texto (OCR).');
+    return null;
+  }
+  // junta los renglones y separa en oraciones
+  function sentences(text) {
+    return text.replace(/-\n(?=[a-záéíóúñ])/g, '').replace(/([^.!?:;])\n(?=[a-záéíóúñ(])/g, '$1 ').split('\n')
+      .flatMap(line => line.split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡0-9])/)).map(s => s.trim()).filter(Boolean);
+  }
+  function summarize(texts, count) {
+    const all_ = texts.flatMap((t, n) => sentences(t).map(s => ({ s, page: n + 1 }))).filter(x => words(x.s).length >= 5);
+    const freq = new Map();
+    for (const x of all_) for (const w of stems(x.s)) freq.set(w, (freq.get(w) ?? 0) + 1);
+    const scored = all_.map((x, i) => {
+      const w = stems(x.s);
+      return { ...x, i, score: w.reduce((a, b) => a + freq.get(b), 0) / (w.length + 6) * (i < 3 ? 1.3 : 1) };
+    }).sort((a, b) => b.score - a.score);
+    const chosen = [], seen = new Set();
+    for (const x of scored) {
+      const key = stems(x.s).join(' ');
+      if (!seen.has(key)) { seen.add(key); chosen.push(x); }
+      if (chosen.length === count) break;
+    }
+    return chosen.sort((a, b) => a.i - b.i);
+  }
+  function answers(texts, question) {
+    const wanted = [...new Set(stems(question))];
+    if (!wanted.length) return [];
+    const parts = texts.flatMap((t, n) => { const s = sentences(t); return s.map((x, i) => ({ text: [x, s[i + 1]].filter(Boolean).join(' '), first: stems(x), page: n + 1, i })); });
+    const sets = parts.map(p => new Set(stems(p.text)));
+    const idf = new Map(wanted.map(w => [w, Math.log(1 + parts.length / (1 + sets.filter(s => s.has(w)).length))]));
+    return parts.map((p, i) => ({ ...p, score: wanted.reduce((a, w) => a + (sets[i].has(w) ? idf.get(w) * (p.first.includes(w) ? 1.5 : 1) : 0), 0) / Math.log(12 + sets[i].size) }))
+      .filter(p => p.score > 0).sort((a, b) => b.score - a.score)
+      .filter((p, i, list_) => !list_.slice(0, i).some(q => q.page === p.page && Math.abs(q.i - p.i) < 2)).slice(0, 3);
+  }
+  const KINDS = [
+    ['Fecha', /\b\d{1,2}[\/-]\d{1,2}[\/-](?:\d{4}|\d{2})\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2} de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)(?: (?:de|del) \d{4})?/gi],
+    ['Importe', /\$\s?\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\$\s?\d+(?:\.\d{1,2})?|\b\d{1,3}(?:,\d{3})*\.\d{2}\b(?!\s?%)/g],
+    ['RFC', /(?<![A-ZÑ&0-9])[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}(?![A-Z0-9])/g],
+    ['Folio fiscal', /\b[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\b/gi],
+    ['Correo', /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g],
+    ['Teléfono', /(?<![\d$.,-])(?:\+52[ -]?)?(?:\(\d{2,3}\)[ -]?|\d{2,3}[ -])\d{3,4}[ -]\d{4}(?![\d-])|(?<![\d$.,A-Z-])\d{10}(?![\d.,A-Z-])/g],
+  ];
+  function findData(texts) {
+    const rows = [], seen = new Set();
+    texts.forEach((t, n) => t.split('\n').forEach(line => {
+      for (const [kind, rule] of KINDS) for (const m of line.matchAll(rule)) {
+        const key = `${kind}|${m[0]}|${n}|${line}`;
+        if (!seen.has(key)) { seen.add(key); rows.push({ kind, value: m[0], page: n + 1, line: line.trim().slice(0, 120) }); }
+      }
+    }));
+    return rows;
+  }
+  // texto para abrir en Excel; lo que parezca fórmula se neutraliza
+  const csvCell = v => `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+  const saveText = (name, type, text) => saveMany([{ name, type, make: async () => '﻿' + text }]);
+  const goTo = n => { const p = pages[n - 1]; if (p) { setCurrent(p.id, true); counter(); } };
+  // muestra un resultado con copiar y guardar
+  function result(title, html, text, file, onShow) {
+    return dialog(title, `${html}<p><button type="button" id="rCopy">Copiar</button> <button type="button" id="rSave">Guardar archivo</button></p>`, el_ => {
+      el_.querySelector('#rCopy').onclick = async e => {
+        try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copiado'; } catch { e.target.textContent = 'No se pudo copiar'; }
+      };
+      el_.querySelector('#rSave').onclick = () => { $('#dlg').close('cancel'); saveText(file[0], file[1], text); };
+      onShow?.(el_);
+    });
+  }
+  async function summary() {
+    const b = await dialog('Resumen', '<p><label>Largo <select id="sn"><option value="3">Corto (3 frases)</option><option value="6" selected>Medio (6)</option><option value="12">Largo (12)</option></select></label></p><p style="color:var(--mut)">Elige las frases más representativas del documento y las copia tal cual; no redacta uno nuevo.</p>');
+    if (!b) return;
+    const count = +b.querySelector('#sn').value, texts = await documentText();
+    if (!texts) return;
+    const found_ = summarize(texts, count);
+    if (!found_.length) return alert('No hay frases suficientes para resumir.');
+    await result('Frases principales', `<ul class="out">${found_.map(x => `<li>${esc(x.s)} <small>(pág. ${x.page})</small></li>`).join('')}</ul>`,
+      found_.map(x => `• ${x.s} (pág. ${x.page})`).join('\r\n'), [fileName + '_resumen.txt', 'text/plain']);
+  }
+  async function ask() {
+    const question = await askText('¿Qué quieres encontrar?', '', 'text');
+    if (!question?.trim()) return;
+    const texts = await documentText();
+    if (!texts) return;
+    const found_ = answers(texts, question);
+    if (!found_.length) return alert('No encontré nada relacionado. Prueba con otras palabras, como las que usaría el documento.');
+    await result('Partes relacionadas', `<div class="out">${found_.map(x => `<blockquote data-page="${x.page}">${esc(x.text)}<br><small>Página ${x.page} · toca para ir</small></blockquote>`).join('')}</div>`,
+      found_.map(x => `(pág. ${x.page}) ${x.text}`).join('\r\n\r\n'), [fileName + '_respuesta.txt', 'text/plain'],
+      el_ => el_.querySelectorAll('[data-page]').forEach(q => q.onclick = () => { $('#dlg').close('cancel'); goTo(+q.dataset.page); }));
+  }
+  async function dataTable() {
+    const texts = await documentText();
+    if (!texts) return;
+    const rows = findData(texts);
+    if (!rows.length) return alert('No encontré fechas, importes, RFC, folios, correos ni teléfonos.');
+    const csv = [['Dato', 'Valor', 'Página', 'Renglón'], ...rows.map(r => [r.kind, r.value, r.page, r.line])].map(r => r.map(csvCell).join(',')).join('\r\n');
+    await result(`Datos encontrados (${rows.length})`, `<div class="out"><table><tr><th>Dato</th><th>Valor</th><th>Pág.</th></tr>${rows.slice(0, 300).map(r =>
+      `<tr title="${esc(r.line)}"><td>${r.kind}</td><td>${esc(r.value)}</td><td>${r.page}</td></tr>`).join('')}</table></div><p style="color:var(--mut)">Revísalos contra el documento. El archivo se abre en Excel.</p>`,
+      csv, [fileName + '_datos.csv', 'text/csv']);
+  }
+
+  /* traducción: la hace la app de Android con modelos descargados en el teléfono */
+  const LANGUAGES = { es: 'Español', en: 'Inglés', fr: 'Francés', de: 'Alemán', it: 'Italiano', pt: 'Portugués', zh: 'Chino', ja: 'Japonés', ko: 'Coreano' };
+  let translating = null;
+  const translate = (paragraphs, from, to) => new Promise((resolve, reject) => {
+    translating = { resolve, reject };
+    Android.translate(JSON.stringify(paragraphs), from, to);
+  });
+  window.translationStep = (n, total) => status(n ? `Traduciendo ${n} de ${total}…` : 'Preparando idioma (la primera vez se descarga)…');
+  window.translated = (ok, value) => {
+    const t = translating;
+    translating = null;
+    ok ? t?.resolve(value) : t?.reject(new Error(value));
+  };
+  async function translateDocument() {
+    if (!window.Android?.translate) return alert('La traducción solo está disponible en la app de Android.');
+    if (translating) return status('Ya hay una traducción en curso.');
+    const options = chosen => Object.entries(LANGUAGES).map(([k, v]) => `<option value="${k}" ${k === chosen ? 'selected' : ''}>${v}</option>`).join('');
+    const b = await dialog('Traducir', `<p><label>De <select id="tf">${options('en')}</select></label></p><p><label>A <select id="tt">${options('es')}</select></label></p>
+      <p><label>Qué <select id="tw"><option value="one">Página actual</option><option value="all">Todo el documento</option></select></label></p>
+      <p style="color:var(--mut)">La traducción se hace en tu teléfono. La primera vez de cada idioma hace falta internet (descarga de unos 30 MB). Sale como texto aparte, no cambia el PDF.</p>`);
+    if (!b) return;
+    const from = b.querySelector('#tf').value, to = b.querySelector('#tt').value, one = b.querySelector('#tw').value === 'one';
+    if (from === to) return alert('Elige dos idiomas distintos.');
+    const texts = await documentText();
+    if (!texts) return;
+    const chosen = one ? [texts[Math.max(0, pages.findIndex(p => p.id === cur))]] : texts;
+    const paragraphs = chosen.flatMap((t, n) => [...(chosen.length > 1 ? [''] : []), ...sentences(t)]);
+    if (!paragraphs.some(Boolean)) return alert('La página actual no tiene texto.');
+    try {
+      const out = await translate(paragraphs, from, to);
+      status('Traducción lista.');
+      const text = out.join('\r\n');
+      await result(`Traducción (${LANGUAGES[to]})`, `<div class="out" style="white-space:pre-wrap">${esc(text)}</div><p style="color:var(--mut)">Traducción automática de Google (ML Kit). Revísala antes de usarla.</p>`,
+        text, [`${fileName}_${to}.txt`, 'text/plain']);
+    } catch (e) { status('No se tradujo.'); alert('No se pudo traducir: ' + e.message + '\nSi es la primera vez con ese idioma, revisa tu internet.'); }
+  }
+  // comprobación automática: la app solo la llama en la compilación de pruebas
+  window.selfTest = () => translate(['Good morning. This is a contract.'], 'en', 'es')
+    .then(r => console.log('autoprueba traducción: ' + r.join(' '))).catch(e => console.log('autoprueba traducción falló: ' + e.message));
+
+  const assistant = sheet('Asistente (en tu teléfono)', [['summary', 'Resumir documento', () => summary()], ['search', 'Preguntar al documento', () => ask()],
+    ['table', 'Sacar datos a tabla', () => dataTable()], ['globe', 'Traducir', () => translateDocument()], ['wand', 'Borrador mágico', () => magicEraser()]]);
+
+  /* ---------- pantalla de ajustes ---------- */
+  function openSettings() {
+    $('#mSet')?.remove();
+    const screen = Object.assign(document.createElement('div'), { id: 'mSet' });
+    const option = (name, value, label, chosen) => `<button type="button" data-${name}="${value}" class="${chosen ? 'on' : ''}">${label}</button>`;
+    const lockable = !!window.Android?.setLock, locked = lockable && Android.lockEnabled();
+    const filter = setting('editorpdf.filtro') ?? 'color', count = loadStamps().length;
+    screen.innerHTML = `<header><button type="button" id="mSetBack">${icon('back')}</button><h2>Ajustes</h2></header><div class="body">
+      <h3>Apariencia</h3><div class="opts">${option('theme', 'dark', 'Oscuro', theme === 'dark')}${option('theme', 'light', 'Claro', theme === 'light')}${option('theme', 'auto', 'Del teléfono', theme === 'auto')}</div>
+      ${lockable ? `<h3>Seguridad</h3><button type="button" class="line" id="setLock">${locked ? 'Quitar bloqueo con huella' : 'Bloquear con huella o PIN'}<small>${locked ? 'Activado' : 'Desactivado'}</small></button>` : ''}
+      <h3>Escáner: filtro inicial</h3><div class="opts">${Object.entries(FILTERS).map(([k, v]) => option('filter', k, v, filter === k)).join('')}</div>
+      <h3>Firmas</h3><label class="line">Mis iniciales<input id="setInitials" maxlength="12" value="${esc(setting('editorpdf.iniciales') ?? '')}"></label>
+      <button type="button" class="line" id="setSign">Agregar firma desde una foto</button>
+      <button type="button" class="line" id="setStamps">Borrar firmas y sellos guardados<small>${count} guardado(s)</small></button>
+      <h3>Documentos</h3><button type="button" class="line" id="setBackup">Respaldar mis documentos y firmas</button>
+      <button type="button" class="line" id="setRestore">Restaurar un respaldo</button>
+      <button type="button" class="line" id="setClear">Vaciar recientes<small>Conserva favoritos y carpetas</small></button>
+      ${window.Android?.deleteLanguages ? '<h3>Traducción</h3><button type="button" class="line" id="setLangs">Borrar idiomas descargados<small>Libera espacio</small></button>' : ''}
+      <h3>Acerca de</h3><button type="button" class="line" id="setUpdate">Buscar actualización<small>Versión ${VERSION}</small></button></div>`;
+    document.body.appendChild(screen);
+    const q = s => screen.querySelector(s), close = () => screen.remove();
+    q('#mSetBack').onclick = close;
+    screen.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => { chooseTheme(b.dataset.theme)(); openSettings(); });
+    screen.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { try { localStorage.setItem('editorpdf.filtro', b.dataset.filter); } catch {} openSettings(); });
+    if (lockable) q('#setLock').onclick = () => Android.setLock(!Android.lockEnabled());
+    q('#setInitials').onchange = e => { try { localStorage.setItem('editorpdf.iniciales', e.target.value.trim()); } catch {} };
+    q('#setSign').onclick = () => { close(); signatureMenu(); };
+    q('#setStamps').onclick = () => { if (loadStamps().length && confirm('¿Borrar todas las firmas y sellos guardados?')) { storeStamps([]); openSettings(); } };
+    q('#setBackup').onclick = () => { close(); backup(); };
+    q('#setRestore').onclick = () => { close(); restorePicker.click(); };
+    q('#setClear').onclick = async () => {
+      if (!confirm('¿Quitar de la app los documentos recientes? Los favoritos y los que están en carpetas se quedan. Los archivos originales no se borran.')) return;
+      for (const item of await all()) if (!item.fav && !item.folder) await run('readwrite', s => s.delete(item.name));
+      close(); list(); status('Recientes vaciados.');
+    };
+    if (q('#setLangs')) q('#setLangs').onclick = () => { Android.deleteLanguages(); status('Borrando idiomas descargados…'); };
+    q('#setUpdate').onclick = async () => {
+      const note = q('#setUpdate small');
+      note.textContent = 'Buscando…';
+      await checkUpdate();
+      const link = $('#update');
+      if (link.hidden) note.textContent = `Versión ${VERSION}: no hay una más nueva (o no hay internet).`;
+      else { note.textContent = link.textContent; q('#setUpdate').onclick = () => openLink(link.href); }
+    };
+  }
+  const openLink = url => (window.Android ? (location.href = url) : window.open(url, '_blank'));
+  // el aviso de versión nueva está en la barra de escritorio: en el teléfono se muestra en el inicio
+  const announce = () => {
+    const link = $('#update');
+    if (link.hidden || $('#mNew')) return;
+    const b = Object.assign(document.createElement('button'), { type: 'button', id: 'mNew', textContent: link.textContent, onclick: () => openLink(link.href) });
+    $('#mActions').before(b);
+  };
+  new MutationObserver(announce).observe($('#update'), { attributes: true });
+  announce();
 
   window.onChange = () => { sync(); counter(); draft.later(); };
   refresh();

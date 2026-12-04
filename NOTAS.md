@@ -1,12 +1,9 @@
 **Android:** descarga `EditorPDF.apk` e instálalo encima del anterior.
 **Windows:** descarga `EditorPDF.html` y ábrelo con Edge o Chrome.
 
-**Nuevo en 1.6.0**
-- Seleccionar varios documentos para unirlos, compartirlos, moverlos o quitarlos.
-- Respaldar y restaurar documentos, carpetas y firmas (en Ajustes), con contraseña opcional.
-- Rúbrica en todas las páginas (en Firmar).
-- Accesos directos Escanear y Credencial al dejar presionado el icono.
-- Recortar páginas.
-- Leer códigos QR de un documento.
-- Exportar a Word (solo texto, no conserva el diseño).
-- Quitar la contraseña de un PDF cuya clave conozcas (las páginas quedan como imagen).
+**Nuevo en 1.7.0**
+- Pantalla de ajustes (engrane): apariencia, bloqueo, filtro del escáner, firmas, respaldo y actualizaciones.
+- Borrador mágico (en Editar): pinta manchas, sombras, rayones, dedos u objetos y bórralos. La página queda como imagen. Para datos confidenciales usa Censurar.
+- Asistente (en Más): resumen con las frases principales, preguntar al documento, sacar fechas, importes y RFC a una tabla para Excel, y traducir.
+- Todo se procesa en tu teléfono. No es una IA como un chat: el resumen y las respuestas copian partes del documento.
+- Traducir descarga cada idioma la primera vez (requiere internet). Usa Google ML Kit, que puede enviar a Google datos de uso y diagnóstico, no tu texto.

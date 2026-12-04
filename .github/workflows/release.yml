@@ -67,7 +67,7 @@ jobs:
           mkdir -p android/app/src/main/assets android/app/src/main/res/drawable-nodpi
           cp EditorPDF.html android/app/src/main/assets/index.html
           cp web/icon-512.png android/app/src/main/res/drawable-nodpi/icon.png
-          gradle -p android assembleRelease --no-daemon -q
+          gradle -p android assembleRelease assembleDebug --no-daemon -q
       - name: Firmar
         id: firma
         env:

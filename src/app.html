@@ -122,6 +122,24 @@ body.mobile .doc button{padding:8px 4px}
 body.mobile #mFolders button{white-space:nowrap;border:1px solid var(--line);border-radius:16px;padding:6px 12px;font-size:13px}
 body.mobile #mFolders button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 #mShot{max-width:100%;max-height:100%}
+#mScan.busy #mScanBar,#mScan.busy #mScanBox{pointer-events:none;opacity:.5}
+#mScan #mFilters{flex-wrap:wrap}
+#mSet{position:fixed;inset:0;z-index:15;background:var(--bg);color:var(--ink);display:flex;flex-direction:column}
+#mSet header{display:flex;align-items:center;gap:6px;padding:8px;border-bottom:1px solid var(--line)}
+#mSet header h2{margin:0;font-size:18px}
+#mSet .body{overflow-y:auto;padding:4px 14px 40px}
+#mSet h3{font-size:12px;text-transform:uppercase;color:var(--mut);margin:18px 0 8px}
+#mSet .opts{display:flex;flex-wrap:wrap;gap:8px}
+body.mobile #mSet .opts button{border:1px solid var(--line);border-radius:18px;padding:8px 14px}
+body.mobile #mSet .opts button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+body.mobile #mSet .line{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;text-align:left;padding:12px 2px;border-bottom:1px solid var(--line);border-radius:0}
+#mSet .line small{color:var(--mut)}
+#mSet .line input{width:100%}
+.out{max-height:50vh;overflow:auto;user-select:text}
+.out table{border-collapse:collapse;width:100%;font-size:13px}
+.out td,.out th{border:1px solid var(--line);padding:4px 6px;text-align:left;word-break:break-all}
+.out blockquote{margin:0 0 10px;border-left:3px solid var(--acc);padding:4px 10px}
+body.mobile #mNew{margin:12px 12px 0;padding:12px;background:#e8590c;color:#fff;border-radius:12px;font-weight:600}
 body.mobile #mSheet{max-height:75vh;overflow-y:auto}
 #mList h2{display:flex;justify-content:space-between;align-items:center}
 body.mobile #mList h2 button{font-size:13px;color:var(--acc);padding:2px 8px}
