@@ -61,12 +61,12 @@ async function pageText(p) {
   for (const i of items) { out += last === null ? '' : Math.abs(i.y - last) > 4 ? '\n' : ' '; out += i.str; last = i.y; }
   return out;
 }
-async function drawSearchLayer(sheet, p, font) {
+async function drawSearchLayer(sheet, p, font, withAdded = true) {
   if (p.anns.some(a => a.type === 'redact')) return;
   const v = viewport(p, 1), count = replaced;
   const added = [];
   const vt = v.transform;
-  for (const a of p.anns.filter(a => a.type === 'text')) {
+  for (const a of p.anns.filter(a => withAdded && a.type === 'text')) {
     const m = mul(vt, a.m);
     if (Math.abs(m[1]) > .01) continue;
     a.text.split('\n').forEach((str, n) => {
@@ -327,10 +327,62 @@ async function saveMany(files) {
 }
 $('#bSplit').onclick = split;
 
+/* ---------- Word: solo texto, una línea por párrafo ---------- */
+const crcTable = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+function crc32(d) { let c = ~0; for (let i = 0; i < d.length; i++) c = crcTable[(c ^ d[i]) & 255] ^ (c >>> 8); return ~c >>> 0; }
+// contenedor de un .docx (formato zip sin compresión)
+function container(files) {
+  const enc = new TextEncoder(), parts = [], index = [];
+  const rec = (...fields) => { const out = new Uint8Array(fields.reduce((n, f) => n + f[1], 0)), v = new DataView(out.buffer); let o = 0;
+    for (const [value, size] of fields) { size === 2 ? v.setUint16(o, value, true) : v.setUint32(o, value, true); o += size; } return out; };
+  let offset = 0, indexSize = 0;
+  for (const [name, text] of files) {
+    const n = enc.encode(name), d = enc.encode(text), crc = crc32(d);
+    const common = [[20, 2], [0x800, 2], [0, 2], [0, 2], [33, 2], [crc, 4], [d.length, 4], [d.length, 4], [n.length, 2]];
+    const local = rec([0x04034b50, 4], ...common, [0, 2]);
+    const entry = rec([0x02014b50, 4], [20, 2], ...common, [0, 2], [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]);
+    parts.push(local, n, d); index.push(entry, n);
+    offset += local.length + n.length + d.length; indexSize += entry.length + n.length;
+  }
+  const end = rec([0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [indexSize, 4], [offset, 4], [0, 2]);
+  return new Blob([...parts, ...index, end]);
+}
+async function wordFile(list) {
+  const xml = s => esc(s.replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, ''));
+  let body = '', found = false;
+  for (const [n, p] of list.entries()) {
+    status(`Preparando Word: página ${n + 1} de ${list.length}…`);
+    const vt = viewport(p, 1).transform;
+    const items = (await visibleItems(p)).map(i => ({ ...i }));
+    for (const a of p.anns.filter(a => a.type === 'text' && !a.role)) {
+      const m = mul(vt, a.m);
+      a.text.split('\n').forEach((str, k) => { const [x, y] = apply(m, a.x, a.y + a.size * (.85 + k * 1.2)); items.push({ str, x, y, size: a.size, bold: a.bold, italic: a.italic }); });
+    }
+    items.sort((a, b) => Math.abs(a.y - b.y) > 4 ? a.y - b.y : a.x - b.x);
+    const lines = [];
+    for (const i of items) lines.length && Math.abs(i.y - lines.at(-1)[0].y) <= 4 ? lines.at(-1).push(i) : lines.push([i]);
+    if (n) body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+    for (const line of lines) {
+      found ||= line.some(i => i.str.trim());
+      body += '<w:p><w:pPr><w:spacing w:after="0"/></w:pPr>' + line.sort((a, b) => a.x - b.x).map((i, k) => {
+        const half = Math.round(Math.max(6, Math.min(48, i.size || 11)) * 2);
+        return `<w:r><w:rPr>${i.bold ? '<w:b/>' : ''}${i.italic ? '<w:i/>' : ''}<w:sz w:val="${half}"/></w:rPr><w:t xml:space="preserve">${k ? ' ' : ''}${xml(i.str.trim())}</w:t></w:r>`;
+      }).join('') + '</w:p>';
+    }
+  }
+  if (!found) return null;
+  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return container([
+    ['[Content_Types].xml', head + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
+    ['_rels/.rels', head + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
+    ['word/document.xml', head + `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr></w:body></w:document>`],
+  ]);
+}
+
 /* ---------- exportar ---------- */
 async function exportPages() {
   const b = await dialog('Exportar', `
-    <p><label>Formato <select id="ef"><option value="jpg">Imágenes JPG</option><option value="png">Imágenes PNG</option><option value="txt">Texto (.txt)</option></select></label></p>
+    <p><label>Formato <select id="ef"><option value="jpg">Imágenes JPG</option><option value="png">Imágenes PNG</option><option value="txt">Texto (.txt)</option><option value="docx">Word (.docx), solo texto</option></select></label></p>
     <p><label>Páginas <input id="er" value="1-${pages.length}"></label></p>
     <p><label>Calidad de imagen <select id="ed"><option value="100">Normal</option><option value="200" selected>Alta</option><option value="300">Impresión</option></select></label></p>`);
   if (!b) return;
@@ -338,6 +390,11 @@ async function exportPages() {
   const idx = parseRange(b.querySelector('#er').value, pages.length);
   if (!idx) return alert('Rango no válido.');
   try {
+    if (type === 'docx') {
+      const data = await wordFile(idx.map(i => pages[i]));
+      if (!data) return alert('No hay texto que exportar.\nSi es un escaneo, usa primero "Reconocer texto (OCR)".');
+      return await saveMany([{ name: fileName + '.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', make: async () => data }]);
+    }
     if (type === 'txt') {
       let out = '';
       for (const i of idx) out += `--- Página ${i + 1} ---\r\n${(await pageText(pages[i])).replace(/\n/g, '\r\n')}\r\n\r\n`;

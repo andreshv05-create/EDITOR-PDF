@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="scan" android:enabled="true" android:icon="@drawable/icon" android:shortcutShortLabel="@string/scan">
+        <intent android:action="com.andreshv.editorpdf.SCAN" android:targetPackage="com.andreshv.editorpdf" android:targetClass="com.andreshv.editorpdf.ShortcutActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="card" android:enabled="true" android:icon="@drawable/icon" android:shortcutShortLabel="@string/card">
+        <intent android:action="com.andreshv.editorpdf.CARD" android:targetPackage="com.andreshv.editorpdf" android:targetClass="com.andreshv.editorpdf.ShortcutActivity" />
+    </shortcut>
+</shortcuts>

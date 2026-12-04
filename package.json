@@ -2,6 +2,7 @@
   "name": "editor-pdf",
   "private": true,
   "dependencies": {
+    "jsqr": "1.4.0",
     "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/spa": "1.0.0",
     "pdf-lib": "1.17.1",

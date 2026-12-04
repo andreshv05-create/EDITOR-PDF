@@ -23,7 +23,9 @@ public class ShareProvider extends ContentProvider {
 
     @Override public boolean onCreate() { return true; }
     @Override public String getType(Uri uri) {
-        return "captura.jpg".equals(uri.getLastPathSegment()) ? "image/jpeg" : "application/pdf";
+        String name = String.valueOf(uri.getLastPathSegment()).toLowerCase(java.util.Locale.ROOT);
+        if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+        return name.endsWith(".png") ? "image/png" : "application/pdf";
     }
 
     @Override

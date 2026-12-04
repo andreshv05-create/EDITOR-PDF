@@ -23,8 +23,13 @@ if (N/'tesseract.js').exists():
         libs += f'<script type="text/plain" id="{name}">{b64(f)}</script>\n'
 elif os.environ.get('REQUIRE_OCR'):
     raise SystemExit('Faltan los paquetes de OCR')
+# lector de códigos QR (igual que el OCR: obligatorio en GitHub)
+if (N/'jsqr/dist/jsQR.js').exists():
+    libs += f'<script>\n{safe(strip((N/"jsqr/dist/jsQR.js").read_text(encoding="utf-8")))}\n</script>\n'
+elif os.environ.get('REQUIRE_OCR'):
+    raise SystemExit('Falta el paquete del lector QR')
 # avisos de licencia de las librerias incluidas
-libs = '<!-- Incluye pdf.js (Apache-2.0, Mozilla), pdf-lib (MIT, Andrew Dillon) y las fuentes y decodificadores que acompañan a pdf.js; Tesseract.js y sus datos de idioma (Apache-2.0). -->\n' + libs
+libs = '<!-- Incluye pdf.js (Apache-2.0, Mozilla), pdf-lib (MIT, Andrew Dillon) y las fuentes y decodificadores que acompañan a pdf.js; Tesseract.js y sus datos de idioma (Apache-2.0); jsQR (Apache-2.0). -->\n' + libs
 js = '\n'.join((ROOT/'src'/f).read_text(encoding='utf-8') for f in ['app.js', 'extra.js', 'mobile.js']).replace('__VERSION__', VERSION).replace('/*ASSETS*/{}', json.dumps(assets))
 html = (ROOT/'src/app.html').read_text(encoding='utf-8').replace('<!--LIBS-->', libs).replace('//APP', safe(js))
 (ROOT/'EditorPDF.html').write_text(html, encoding='utf-8')

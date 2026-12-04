@@ -15,6 +15,7 @@ if (isMobile) {
     form: 'M4 4h16v16H4zM8 9h8M8 13h8M8 17h4', split: 'M12 3v18M8 8l-4 4 4 4M16 8l4 4-4 4', export: 'M12 4v11M8 11l4 4 4-4M5 20h14',
     scan: 'M6 3h12l-2 18H4zM9 8h6M8 12h6', star: 'M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2-5.600-3.100-5.600 3.100 1.300-6.200L3 9.500l6.300-.7z',
     gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', print: 'M7 8V3h10v5M5 8h14v9h-3M8 14h8v7H8zM8 17H5V8',
+    crop: 'M7 3v14h14M3 7h14v14', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 17v3h-3', unlock: 'M6 11h12v9H6zM9 11V8a3 3 0 016-1',
     card: 'M3 6h18v12H3zM6 10h5v5H6zM14 10h4M14 14h4', folder: 'M3 6h7l2 2h9v11H3z',
     date: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', check: 'M4 13l5 5L20 6', cross: 'M6 6l12 12M18 6L6 18', number: 'M9 4L7 20M17 4l-2 16M4 9h16M3 15h16', water: 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13',
   };
@@ -60,12 +61,13 @@ if (isMobile) {
   button(bar, 'highlight', 'Resaltar', () => (tool === 'highlight' ? setTool('select') : useTool('highlight')()), 'mHigh');
   button(bar, 'draw', 'Dibujar', sheet('Dibujar', [['draw', 'Lápiz', useTool('pen')], ['line', 'Línea', useTool('line')], ['arrow', 'Flecha', useTool('arrow')], ['rect', 'Rectángulo', useTool('rect')]]), 'mDraw');
   button(bar, 'sign', 'Firmar', sheet('Rellenar y firmar', [['sign', 'Firmas y sellos', click('#bSign')], ['date', 'Poner fecha', () => quick('date')], ['check', 'Marcar con ✓', () => quick('check')],
-    ['cross', 'Marcar con ✗', () => quick('cross')], ['text', 'Poner iniciales', () => quick('initials')], ['form', 'Llenar formulario', click('#bForm')], ['text', 'Escribir encima', useTool('text')]]), 'mFirm');
+    ['cross', 'Marcar con ✗', () => quick('cross')], ['pages', 'Rúbrica en todas las páginas', () => rubric()], ['text', 'Poner iniciales', () => quick('initials')], ['form', 'Llenar formulario', click('#bForm')], ['text', 'Escribir encima', useTool('text')]]), 'mFirm');
   button(bar, 'pages', 'Páginas', () => body.classList.toggle('side-open'), 'mPages');
   button(bar, 'more', 'Más', sheet('Más herramientas', [['join', 'Unir otro PDF o imagen', click('#bAdd')], ['lock', 'Comprimir o poner contraseña', click('#bSaveAs')],
     ['split', 'Dividir', click('#bSplit')], ['export', 'Exportar a imagen o texto', click('#bExport')], ['scan', 'Mejorar escaneo', click('#bScan')],
     ['number', 'Numerar páginas', click('#bNums')], ['water', 'Marca de agua', click('#bMark')],
-    ['print', 'Imprimir', () => printDocument()], ['text', 'Cambiar nombre', () => rename()], ['camera', 'Agregar páginas escaneadas', () => scanner.start(true)]]), 'mMore');
+    ['print', 'Imprimir', () => printDocument()], ['text', 'Cambiar nombre', () => rename()], ['camera', 'Agregar páginas escaneadas', () => scanner.start(true)],
+    ['crop', 'Recortar página', () => cropPage()], ['qr', 'Leer códigos QR', () => readQr()], ['unlock', 'Quitar contraseña', () => removePassword()]]), 'mMore');
 
   /* aviso de herramienta activa o de elemento seleccionado */
   const chip = $('#mChip');
@@ -243,7 +245,15 @@ if (isMobile) {
       row.className = 'doc';
       const when = new Date(item.date).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
       row.innerHTML = `${item.thumb ? `<img alt="" src="${esc(item.thumb)}">` : '<span class="ph"></span>'}<div><b>${esc(item.name)}</b><small>${when} · ${sizeText(item.size)}${item.folder && !folder ? ' · ' + esc(item.folder) : ''}</small></div>`;
-      row.onclick = () => openFiles([new File([item.blob], item.name, { type: item.blob.type || 'application/pdf' })], true);
+      row.onclick = () => openFiles([asFile(item)], true);
+      if (picking) {
+        const n = picking.indexOf(item.name);
+        row.classList.toggle('picked', n >= 0);
+        row.insertAdjacentHTML('beforeend', `<i>${n >= 0 ? n + 1 : ''}</i>`);
+        row.onclick = () => { n >= 0 ? picking.splice(n, 1) : picking.push(item.name); list(); };
+        box.appendChild(row);
+        continue;
+      }
       const star = button(row, 'star', '', async e => {
         e.stopPropagation();
         await run('readwrite', s => s.put({ ...item, fav: !item.fav }));
@@ -260,6 +270,7 @@ if (isMobile) {
       });
       box.appendChild(row);
     }
+    pickBar(items);
   }
   $('#mFilter').oninput = list;
 
@@ -280,12 +291,14 @@ if (isMobile) {
   }
   window.goBack = () => {
     if (scanner.open()) scanner.back();
+    else if ($('#mScan')) $('#mScan').remove();
     else if ($('#dlg').open) $('#dlg').close('cancel');
     else if (body.classList.contains('sheet-open')) closeSheet();
     else if (body.classList.contains('side-open')) body.classList.remove('side-open');
     else if (body.classList.contains('searching')) $('#mSearch').click();
     else if (tool !== 'select' || sel !== null) $('#mDone').click();
     else if (pages.length) leave();
+    else if (picking) { picking = null; list(); }
     else return 'exit';
     return 'stay';
   };
@@ -741,10 +754,319 @@ if (isMobile) {
       const on = Android.lockEnabled();
       items.push(['lock', on ? 'Quitar bloqueo con huella' : 'Bloquear con huella', () => Android.setLock(!on)]);
     }
+    items.push(['save', 'Respaldar mis documentos y firmas', () => backup()], ['open', 'Restaurar un respaldo', () => restorePicker.click()]);
     sheet('Ajustes', items)();
   }, 'mSettings');
   window.lockChanged = on => status(on ? 'Bloqueo activado.' : 'Bloqueo desactivado.');
   applyTheme();
+
+  /* ---------- seleccionar varios ---------- */
+  let picking = null;   // nombres elegidos, en orden
+  const asFile = item => new File([item.blob], item.name, { type: item.blob.type || 'application/pdf' });
+  function pickBar(items) {
+    const title = $('#mList h2');
+    if (title && items.length) title.appendChild(Object.assign(document.createElement('button'), {
+      type: 'button', id: 'mSelect', textContent: picking ? 'Cancelar' : 'Seleccionar',
+      onclick: () => { picking = picking ? null : []; list(); } }));
+    $('#mPick')?.remove();
+    $('#mFab').hidden = !!picking;
+    if (!picking) return;
+    const chosen = () => picking.map(n => items.find(i => i.name === n)).filter(Boolean);
+    const bar = Object.assign(document.createElement('div'), { id: 'mPick' });
+    const need = (min, work) => async () => {
+      const list_ = chosen();
+      if (list_.length < min) return status(`Elige al menos ${min} documento(s).`);
+      try { await work(list_); } catch (e) { console.error(e); alert('No se pudo: ' + e.message); }
+    };
+    const done = () => { picking = null; list(); };
+    button(bar, 'join', 'Unir', need(2, async docs => {
+      picking = null;
+      await openFiles(docs.map(asFile), true);
+      if (!pages.length) return list();
+      fileName = 'Documentos unidos'; dirty = true; sync(); draft.later(true); list();
+    }), 'mJoin');
+    button(bar, 'share', 'Compartir', need(1, async docs => { await shareMany(docs.map(asFile)); done(); }), 'mShareMany');
+    button(bar, 'folder', 'Carpeta', need(1, async docs => {
+      const put = async name => {
+        for (const d of docs) await run('readwrite', s => s.put({ ...d, folder: name }));
+        status(name ? `${docs.length} movido(s) a ${name}.` : 'Fuera de carpetas.'); done();
+      };
+      sheet('Mover a carpeta', [...folders().map(name => ['folder', esc(name), () => put(name)]), ['folder', 'Sin carpeta', () => put(null)],
+        ['join', 'Nueva carpeta…', async () => { const name = await newFolder(); if (name) put(name); }]])();
+    }), 'mMoveMany');
+    button(bar, 'trash', 'Quitar', need(1, async docs => {
+      if (!confirm(`¿Quitar ${docs.length} documento(s) de la app? Los archivos originales no se borran.`)) return;
+      for (const d of docs) await run('readwrite', s => s.delete(d.name));
+      done();
+    }), 'mDropMany');
+    $('#mHome').appendChild(bar);
+  }
+  async function shareMany(files) {
+    if (window.Android?.shareAdd) {
+      for (const f of files) { status('Preparando ' + f.name + '…'); send(new Uint8Array(await f.arrayBuffer())); Android.shareAdd(f.name); }
+      Android.shareAll();
+    } else if (navigator.canShare?.({ files })) await navigator.share({ files });
+    else for (const f of files) download(new Uint8Array(await f.arrayBuffer()), f.name);
+  }
+
+  /* ---------- respaldo: documentos de la app, carpetas, firmas y ajustes ---------- */
+  const MAGIC = 'EPDFBK1', text8 = new TextEncoder(), from8 = new TextDecoder();
+  const setting = key => { try { return localStorage.getItem(key); } catch { return null; } };
+  async function backupKey(password, salt) {
+    const base = await crypto.subtle.importKey('raw', text8.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 310000 }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function backup() {
+    const b = await dialog('Respaldar', `<p>Se guardan los documentos que ves en la app, tus carpetas, firmas y ajustes.</p>
+      <p><label>Contraseña (recomendada) <input type="password" id="bk1" autocomplete="new-password"></label></p>
+      <p><label>Repetir <input type="password" id="bk2" autocomplete="new-password"></label></p>
+      <p style="color:var(--mut)">Sin contraseña, quien tenga el archivo puede ver tus documentos y firmas. Si la olvidas no se puede recuperar.</p>`);
+    if (!b) return;
+    const password = b.querySelector('#bk1').value;
+    if (password !== b.querySelector('#bk2').value) return alert('Las contraseñas no coinciden. No se hizo el respaldo.');
+    try {
+      status('Preparando respaldo…');
+      const items = await all();
+      const head = text8.encode(JSON.stringify({
+        folders: folders(), stamps: loadStamps(), initials: setting('editorpdf.iniciales'), theme: setting('editorpdf.tema'),
+        items: items.map(({ blob, ...i }) => ({ ...i, type: blob.type, length: blob.size })),
+      }));
+      const size = new Uint8Array(new Uint32Array([head.length]).buffer);
+      let data = new Uint8Array(await new Blob([size, head, ...items.map(i => i.blob)]).arrayBuffer());
+      let parts = [text8.encode(MAGIC + 'P'), data];
+      if (password) {
+        const salt = random(16), iv = random(12);
+        data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await backupKey(password, salt), data));
+        parts = [text8.encode(MAGIC + 'E'), salt, iv, data];
+      }
+      const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
+      const name = `EditorPDF-${new Date().toLocaleDateString('en-CA')}.respaldo`;
+      if (window.Android) { if (!await nativeSave(bytes, name, 'application/octet-stream')) return status('Cancelado.'); }
+      else download(bytes, name);
+      status(`Respaldo guardado: ${items.length} documento(s), ${sizeText(bytes.length)}.`);
+    } catch (e) { console.error(e); alert('No se pudo respaldar: ' + e.message); }
+  }
+  const restorePicker = Object.assign(document.createElement('input'), { type: 'file', id: 'fRestore', accept: '.respaldo', hidden: true });
+  body.appendChild(restorePicker);
+  restorePicker.onchange = async () => {
+    const file = restorePicker.files[0];
+    if (!file) return;
+    try { await restoreBackup(new Uint8Array(await file.arrayBuffer())); }
+    catch (e) { console.error(e); alert('No se pudo restaurar: ' + e.message); }
+    restorePicker.value = '';
+  };
+  async function restoreBackup(bytes) {
+    const magic = from8.decode(bytes.subarray(0, 8));
+    if (magic !== MAGIC + 'P' && magic !== MAGIC + 'E') throw new Error('el archivo no es un respaldo de Editor PDF.');
+    let data = bytes.subarray(8);
+    if (magic.endsWith('E')) {
+      const password = await askText('Contraseña del respaldo', '', 'password');
+      if (password === null) return;
+      status('Abriendo respaldo…');
+      try {
+        data = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(24, 36) },
+          await backupKey(password, bytes.slice(8, 24)), bytes.subarray(36)));
+      } catch { throw new Error('contraseña incorrecta o archivo dañado.'); }
+    }
+    const length = new DataView(data.buffer, data.byteOffset, 4).getUint32(0, true);
+    const head = JSON.parse(from8.decode(data.subarray(4, 4 + length)));
+    const picture = s => typeof s === 'string' && s.startsWith('data:image/');
+    let offset = 4 + length, added = 0;
+    for (const i of head.items ?? []) {
+      const part = data.slice(offset, offset + i.length);
+      offset += i.length;
+      if (part.length !== i.length) throw new Error('el respaldo está incompleto.');
+      const name = String(i.name), existing = await run('readonly', s => s.get(name));
+      if (existing && existing.date >= i.date) continue;   // no se pisa algo más nuevo
+      await run('readwrite', s => s.put({ name, size: part.length, date: +i.date || Date.now(), blob: new Blob([part], { type: String(i.type) }),
+        thumb: picture(i.thumb) ? i.thumb : '', fav: !!i.fav, folder: i.folder ? String(i.folder) : null }));
+      added++;
+    }
+    saveFolders([...new Set([...folders(), ...(head.folders ?? []).map(String)])]);
+    const have = new Set(loadStamps().map(s => s.url));
+    const extra = (head.stamps ?? []).filter(s => picture(s.url) && !have.has(s.url)).map(s => ({ url: s.url, w: +s.w || 160 }));
+    if (extra.length) storeStamps([...loadStamps(), ...extra]);
+    try {
+      if (head.initials) localStorage.setItem('editorpdf.iniciales', head.initials);
+      if (['dark', 'light', 'auto'].includes(head.theme)) { localStorage.setItem('editorpdf.tema', head.theme); theme = head.theme; applyTheme(); }
+    } catch {}
+    await list();
+    status(`Restaurado: ${added} documento(s) y ${extra.length} firma(s) o sello(s).`);
+  }
+
+  /* ---------- rúbrica en todas las páginas ---------- */
+  async function rubric() {
+    const saved = loadStamps();
+    const choice = (value, content, on) => `<label><input type="radio" name="rs" value="${value}" ${on ? 'checked' : ''}> ${content}</label>`;
+    const b = await dialog('Rúbrica en todas las páginas', `<div class="stamps">
+        ${saved.map((s, i) => choice(i, `<img alt="" src="${esc(s.url)}">`, i === 0)).join('')}
+        ${choice('text', `Iniciales <input id="rt" size="6" maxlength="12" value="${esc(setting('editorpdf.iniciales') ?? '')}">`, !saved.length)}
+        ${choice('none', 'Quitar la rúbrica', false)}</div>
+      <p><label>Lugar <select id="rp"><option value="right">Abajo a la derecha</option><option value="left">Abajo a la izquierda</option><option value="center">Abajo al centro</option><option value="side">Margen derecho, a media altura</option></select></label></p>
+      <p><label>Tamaño <select id="rz"><option value="55">Chica</option><option value="85" selected>Mediana</option><option value="125">Grande</option></select></label></p>
+      <p><label><input type="checkbox" id="rl"> Excepto la última (donde va la firma completa)</label></p>`);
+    if (!b) return;
+    const what = b.querySelector('[name=rs]:checked')?.value ?? 'none', where = b.querySelector('#rp').value;
+    const width = +b.querySelector('#rz').value, text = b.querySelector('#rt').value.trim();
+    if (what === 'text' && !text) return alert('Escribe tus iniciales.');
+    let img = null;
+    if (what !== 'none' && what !== 'text') img = await addImage(await dataFile(saved[+what].url));
+    const targets = b.querySelector('#rl').checked ? pages.slice(0, -1) : pages;
+    commit();
+    for (const p of pages) p.anns = p.anns.filter(a => a.role !== 'rubric');
+    if (what !== 'none') for (const p of targets) {
+      const vp = viewport(p, 1), base = { id: nid(), role: 'rubric', m: inverse(vp.transform) };
+      const size = width / 5;
+      const w = img ? width : measure(text, size), h = img ? width * images.get(img).h / images.get(img).w : size * 1.2;
+      const x = where === 'left' ? 24 : where === 'center' ? (vp.width - w) / 2 : vp.width - w - (where === 'side' ? 8 : 24);
+      const y = where === 'side' ? (vp.height - h) / 2 : vp.height - h - 18;
+      p.anns.push(img ? { ...base, type: 'image', img, x, y, w, h } : { ...base, type: 'text', text, size, x, y, color: '#10245c', font: 'times', italic: true });
+    }
+    refresh(); sync(); draft.later();
+    status(what === 'none' ? 'Rúbrica quitada.' : `Rúbrica puesta en ${targets.length} página(s).`);
+  }
+
+  /* ---------- recortar páginas ---------- */
+  async function cropPage() {
+    const p = page(cur);
+    if (!p) return;
+    status('Preparando recorte…');
+    const vp = viewport(p, 1);
+    const shot = await renderFull(p, Math.min(2, 1400 / Math.max(vp.width, vp.height)));
+    status('Listo.');
+    let box = [.05, .05, .95, .95];   // izquierda, arriba, derecha, abajo (fracciones)
+    const screen = Object.assign(document.createElement('div'), { id: 'mScan' });
+    screen.innerHTML = '<p>Arrastra las esquinas. Recortar solo oculta: para borrar datos usa Censurar.</p><div id="mScanArea"><div id="mScanBox"></div></div><div id="mFilters"></div><div id="mScanBar"></div>';
+    document.body.appendChild(screen);
+    const add = (parent, label, action, id, primary) => parent.appendChild(Object.assign(document.createElement('button'),
+      { type: 'button', textContent: label, onclick: action, id: id ?? '', className: primary ? 'primary' : '' }));
+    const area = screen.querySelector('#mScanArea'), holder = screen.querySelector('#mScanBox');
+    add(screen.querySelector('#mFilters'), 'Márgenes automáticos', () => { box = margins(shot); draw(); }, 'mAuto');
+    if (pages.some(q => q.full)) add(screen.querySelector('#mFilters'), 'Deshacer recorte', () => {
+      commit(); for (const q of pages) if (q.full) { q.view = q.full; delete q.full; } screen.remove(); fit(false); refresh(); sync(); draft.later();
+    }, 'mUncrop');
+    const bar = screen.querySelector('#mScanBar');
+    add(bar, 'Cancelar', () => screen.remove());
+    add(bar, 'Solo esta página', () => apply_([p]), 'mCropOne', true);
+    if (pages.length > 1) add(bar, 'Todas las páginas', () => apply_(pages), 'mCropAll');
+    const view = document.createElement('canvas');
+    const k = Math.min((area.clientWidth - 36) / shot.width, (area.clientHeight - 36) / shot.height);
+    view.width = Math.round(shot.width * k); view.height = Math.round(shot.height * k);
+    view.getContext('2d').drawImage(shot, 0, 0, view.width, view.height);
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${view.width} ${view.height}`);
+    holder.append(view, svg);
+    const corners = () => [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]].map(([x, y]) => [x * view.width, y * view.height]);
+    function draw() {
+      svg.innerHTML = '';
+      const c = corners();
+      el('path', { d: `M0 0H${view.width}V${view.height}H0Z M${c.map(q => q.join(' ')).join('L')}Z`, fill: '#0008', 'fill-rule': 'evenodd' }, svg);
+      el('polygon', { points: c.map(q => q.join(',')).join(' '), fill: 'none', stroke: '#4f8cff', 'stroke-width': 2 }, svg);
+      for (const [x, y] of c) el('circle', { cx: x, cy: y, r: 12, fill: '#fff', stroke: '#4f8cff', 'stroke-width': 3 }, svg);
+    }
+    let held = -1;
+    const at = e => { const r = svg.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
+    holder.onpointerdown = e => {
+      const [x, y] = at(e);
+      held = corners().map(([cx, cy], i) => [Math.hypot(cx - x * view.width, cy - y * view.height), i]).sort((a, b) => a[0] - b[0])[0][1];
+      holder.setPointerCapture(e.pointerId);
+    };
+    holder.onpointermove = e => {
+      if (held < 0) return;
+      const [x, y] = at(e), left = held === 0 || held === 3, up = held < 2;
+      if (left) box[0] = Math.min(x, box[2] - .1); else box[2] = Math.max(x, box[0] + .1);
+      if (up) box[1] = Math.min(y, box[3] - .1); else box[3] = Math.max(y, box[1] + .1);
+      draw();
+    };
+    holder.onpointerup = holder.onpointercancel = () => held = -1;
+    draw();
+    function apply_(targets) {
+      commit();
+      for (const q of targets) {
+        const v = viewport(q, 1), back = inverse(v.transform);
+        const a = apply(back, box[0] * v.width, box[1] * v.height), b = apply(back, box[2] * v.width, box[3] * v.height);
+        q.full ??= q.view;
+        q.view = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+      }
+      screen.remove(); fit(false); refresh(); sync(); draft.later();
+      status(`Recortada(s) ${targets.length} página(s).`);
+    }
+  }
+  // zona con contenido: lo que se distingue del color de la orilla
+  function margins(canvas) {
+    const w = canvas.width, h = canvas.height, d = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+    const light = (x, y) => { const i = (y * w + x) * 4; return d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; };
+    const edge = light(2, 2), differs = (x, y) => Math.abs(light(x, y) - edge) > 40;
+    const used = (n, line) => { let c = 0; for (let k = 0; k < n; k += 2) if (differs(...line(k))) c++; return c > 1; };
+    let left = 0, top = 0, right = w - 1, bottom = h - 1;
+    while (left < w - 1 && !used(h, k => [left, k])) left++;
+    while (right > left && !used(h, k => [right, k])) right--;
+    while (top < h - 1 && !used(w, k => [k, top])) top++;
+    while (bottom > top && !used(w, k => [k, bottom])) bottom--;
+    if (right - left < w * .1 || bottom - top < h * .1) return [0, 0, 1, 1];
+    const pad = Math.round(w * .02);
+    return [Math.max(0, left - pad) / w, Math.max(0, top - pad) / h, Math.min(w, right + pad) / w, Math.min(h, bottom + pad) / h];
+  }
+
+  /* ---------- códigos QR ---------- */
+  async function readQr() {
+    if (!window.jsQR) return alert('El lector de QR no está incluido en esta compilación.');
+    const found = new Map();
+    try {
+      for (const [n, p] of pages.entries()) {
+        status(`Buscando códigos: página ${n + 1} de ${pages.length}…`);
+        const vp = viewport(p, 1), canvas = await renderFull(p, Math.min(3, 1800 / Math.max(vp.width, vp.height)));
+        const x = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+        // hoja completa y por mitades solapadas: un código chico se ve mejor de cerca
+        const zones = [[0, 0, w, h]];
+        for (const fx of [0, .25, .5]) for (const fy of [0, .25, .5]) zones.push([w * fx, h * fy, w * .5, h * .5].map(Math.round));
+        for (const [zx, zy, zw, zh] of zones) for (let more = 0; more < 4; more++) {
+          const code = jsQR(x.getImageData(zx, zy, zw, zh).data, zw, zh);
+          if (!code) break;
+          if (code.data && !found.has(code.data)) found.set(code.data, n + 1);
+          // se tapa el que ya se leyó para encontrar otros
+          const c = code.location, xs = [c.topLeftCorner, c.topRightCorner, c.bottomRightCorner, c.bottomLeftCorner];
+          const left = Math.min(...xs.map(q => q.x)), top = Math.min(...xs.map(q => q.y));
+          x.fillStyle = '#fff';
+          x.fillRect(zx + left - 4, zy + top - 4, Math.max(...xs.map(q => q.x)) - left + 8, Math.max(...xs.map(q => q.y)) - top + 8);
+        }
+      }
+    } catch (e) { console.error(e); return alert('No se pudo leer: ' + e.message); }
+    status('Listo.');
+    if (!found.size) return alert('No se encontró ningún código QR.');
+    const list_ = [...found];
+    await dialog('Códigos encontrados', list_.map(([value, n], i) => `<div class="qr"><small>Página ${n}</small><p style="word-break:break-all">${esc(value)}</p>
+      <button type="button" data-copy="${i}">Copiar</button> ${/^https:\/\//i.test(value) ? `<a href="${esc(value)}" target="_blank" rel="noopener">Abrir en el navegador</a>` : ''}</div>`).join('<hr>')
+      + '<p style="color:var(--mut)">Abre un enlace solo si reconoces la dirección.</p>', el_ => {
+      el_.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+        try { await navigator.clipboard.writeText(list_[+b.dataset.copy][0]); b.textContent = 'Copiado'; }
+        catch { b.textContent = 'No se pudo copiar'; }
+      });
+      el_.querySelectorAll('a').forEach(a => a.onclick = e => {
+        if (!window.Android) return;
+        e.preventDefault(); location.href = a.href;   // la app abre los enlaces externos en el navegador
+      });
+    });
+  }
+
+  /* ---------- quitar contraseña ---------- */
+  async function removePassword() {
+    if (!pages.some(p => p.src && sources.get(p.src).password !== undefined))
+      return alert('Este documento no pide contraseña para abrirse.');
+    if (!confirm('Se guardará una copia SIN contraseña. Las páginas protegidas quedan como imagen (con texto que se puede buscar); se pierden enlaces y campos. ¿Continuar?')) return;
+    await save(pages, fileName + '_sin_clave.pdf');
+  }
+
+  /* ---------- accesos directos del icono ---------- */
+  window.shortcut = async name => {
+    if (scanner.open() || $('#mScan')) return;
+    let pending_ = null;
+    try { pending_ = await run('readonly', s => s.get('actual'), 'draft'); } catch {}
+    if (!pages.length && pending_ && !confirm(`"${pending_.fileName}" quedó sin guardar y se reemplazará. ¿Continuar? Cancela para recuperarlo en el inicio.`)) return;
+    if ($('#dlg').open) $('#dlg').close('cancel');
+    closeSheet();
+    if (name === 'card') scanner.card(); else scanner.start();
+  };
 
   window.onChange = () => { sync(); counter(); draft.later(); };
   refresh();

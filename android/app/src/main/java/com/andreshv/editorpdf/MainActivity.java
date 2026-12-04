@@ -74,6 +74,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> chooser;
     private OutputStream pending;
     private JSONArray shared;
+    private String shortcut;
+    private final ArrayList<Uri> outgoing = new ArrayList<>();
     private boolean pageReady;
 
     @Override
@@ -138,8 +140,9 @@ public class MainActivity extends Activity {
                 chooser = callback;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                 String accept = String.join(",", params.getAcceptTypes());
-                intent.putExtra(Intent.EXTRA_MIME_TYPES, accept.contains("pdf")
-                        ? new String[]{"application/pdf", "image/png", "image/jpeg"} : new String[]{"image/*"});
+                // los respaldos no tienen un tipo conocido: se permite elegir cualquier archivo
+                if (accept.contains("pdf")) intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "image/png", "image/jpeg"});
+                else if (accept.contains("image")) intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*"});
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 startActivityForResult(intent, PICK);
                 return true;
@@ -156,6 +159,7 @@ public class MainActivity extends Activity {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             lock();
         }
+        if (state == null) takeShortcut(getIntent());
         receive(getIntent());
         web.loadUrl("https://" + HOST + "/index.html");
     }
@@ -163,6 +167,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        takeShortcut(intent);   // se entrega al reanudar, después de revisar el bloqueo
         receive(intent);
         deliverShared();
     }
@@ -205,6 +210,19 @@ public class MainActivity extends Activity {
         shared = null;
     }
 
+    /* ---------- accesos directos del icono ---------- */
+    private void takeShortcut(Intent intent) {
+        String action = intent.getAction();
+        if ("com.andreshv.editorpdf.SCAN".equals(action)) shortcut = "scan";
+        else if ("com.andreshv.editorpdf.CARD".equals(action)) shortcut = "card";
+    }
+
+    private void deliverShortcut() {
+        if (!pageReady || locked || shortcut == null) return;
+        web.evaluateJavascript("window.shortcut && window.shortcut('" + shortcut + "')", null);
+        shortcut = null;
+    }
+
     /* ---------- bloqueo con huella o PIN del teléfono ---------- */
     private SharedPreferences prefs() { return getSharedPreferences("editor", MODE_PRIVATE); }
     private boolean lockOn() { return prefs().getBoolean("lock", false); }
@@ -240,6 +258,7 @@ public class MainActivity extends Activity {
             locked = false;
             cover.setVisibility(View.GONE);
             web.setVisibility(View.VISIBLE);
+            deliverShortcut();
         });
     }
 
@@ -296,6 +315,7 @@ public class MainActivity extends Activity {
             askUnlock = false;
             unlock();
         }
+        deliverShortcut();
     }
 
     private File captureFile() {
@@ -312,7 +332,7 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface
         public void ready() {
-            runOnUiThread(() -> { pageReady = true; deliverShared(); });
+            runOnUiThread(() -> { pageReady = true; deliverShared(); deliverShortcut(); });
         }
 
         /** Abre la cámara del teléfono; la foto queda en un archivo temporal de la app. */
@@ -386,6 +406,38 @@ public class MainActivity extends Activity {
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
                 web.evaluateJavascript("window.lockChanged(" + on + ")", null);
             }));
+        }
+
+        /** Varios archivos: se agrega cada uno (recibido por partes) y al final se comparten juntos. */
+        @JavascriptInterface
+        public void shareAdd(String name) throws IOException {
+            pending.close();
+            pending = null;
+            File dir = new File(getCacheDir(), "share");
+            if (outgoing.isEmpty()) {
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) f.delete();
+            }
+            dir.mkdirs();
+            String safe = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+            if (safe.startsWith(".")) safe = "documento" + safe;
+            File target = new File(dir, safe);
+            for (int i = 2; target.exists(); i++) target = new File(dir, i + "_" + safe);
+            if (!new File(getCacheDir(), "saving").renameTo(target)) throw new IOException("no se pudo preparar");
+            outgoing.add(new Uri.Builder().scheme("content").authority(getPackageName() + ".share").appendPath(target.getName()).build());
+        }
+
+        @JavascriptInterface
+        public void shareAll() {
+            if (outgoing.isEmpty()) return;
+            ArrayList<Uri> uris = new ArrayList<>(outgoing);
+            outgoing.clear();
+            Intent send = new Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            ClipData clip = ClipData.newRawUri("archivos", uris.get(0));
+            for (int i = 1; i < uris.size(); i++) clip.addItem(new ClipData.Item(uris.get(i)));
+            send.setClipData(clip);
+            runOnUiThread(() -> startActivity(Intent.createChooser(send, "Compartir")));
         }
 
         /** Comparte el archivo recibido por partes. */

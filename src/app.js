@@ -153,7 +153,10 @@ async function paint(canvas, p, s) {
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, off.width, off.height);
   if (p.src) {
     const pg = await sources.get(p.src).doc.getPage(p.index + 1);
-    const task = pg.render({ canvas: off, canvasContext: ctx, viewport: pg.getViewport({ scale: s / pg.userUnit, rotation: totalRot(p) }) });
+    // si la página está recortada se desplaza lo dibujado para que coincida con p.view
+    const base = { scale: s / pg.userUnit, rotation: totalRot(p) }, full = pg.getViewport(base);
+    const task = pg.render({ canvas: off, canvasContext: ctx,
+      viewport: pg.getViewport({ ...base, offsetX: vp.transform[4] - full.transform[4], offsetY: vp.transform[5] - full.transform[5] }) });
     renderTasks.set(canvas, task);
     try { await task.promise; } catch (e) { if (e.name === 'RenderingCancelledException') return; throw e; }
   }
@@ -292,7 +295,14 @@ function setTool(t) {
 }
 
 async function textItems(p) {
-  if (p.ocr) return p.ocr.rot === totalRot(p) ? p.ocr.lines : [];
+  const frame = viewport(p, 1);
+  const inside = i => !p.full || (i.x + i.w / 2 > 0 && i.x + i.w / 2 < frame.width && i.y > 0 && i.y < frame.height + i.size);
+  if (p.ocr) {
+    if (p.ocr.rot !== totalRot(p)) return [];
+    const [, , , , dx, dy] = mul(frame.transform, p.ocr.m);   // solo difiere si se recortó
+    if (!p.full) return p.ocr.lines;
+    return p.ocr.lines.map(l => ({ ...l, x: l.x + dx, y: l.y + dy, words: l.words?.map(w => ({ ...w, x: w.x + dx })) })).filter(inside);
+  }
   if (!p.src) return [];
   const pg = await sources.get(p.src).doc.getPage(p.index + 1);
   const tc = await pg.getTextContent();
@@ -308,7 +318,7 @@ async function textItems(p) {
     const t = mul(vp.transform, i.transform);
     const size = Math.hypot(t[2], t[3]), ang = Math.atan2(t[1], t[0]);
     return { str: i.str, x: t[4], y: t[5], w: i.width, size, ang, ...face(i.fontName) };
-  }).filter(i => Math.abs(i.ang) < .02);   // solo texto horizontal en pantalla
+  }).filter(i => Math.abs(i.ang) < .02 && inside(i));   // solo texto horizontal en pantalla
 }
 // color del papel y de la tinta alrededor de una línea, para que la corrección se note menos
 function sampleColors(canvas, box, s) {
@@ -794,10 +804,13 @@ async function buildPdf(list, inner = false, small = null) {
       const v = viewport(p, 1);
       pg = out.addPage([v.width, v.height]);
       pg.drawImage(await out.embedJpg((await renderCanvas(p, 200 / 72)).toDataURL('image/jpeg', .92)), { x: 0, y: 0, width: v.width, height: v.height });
+      if (!inner && !p.ocr) await drawSearchLayer(pg, p, font, false);
     } else {
       pg = out.addPage([x1 - x0, y1 - y0]);
       pg.setRotation(degrees(totalRot(p)));
+      if (p.full) pg.setMediaBox(x0, y0, x1 - x0, y1 - y0);
     }
+    if (p.full && !locked(p)) pg.setCropBox(x0, y0, x1 - x0, y1 - y0);
     // en páginas convertidas a imagen cambia el sistema de coordenadas
     const fix = locked(p) ? mul(inverse(viewport({ view: [0, 0, viewport(p, 1).width, viewport(p, 1).height], base: 0, rot: 0 }, 1).transform), viewport(p, 1).transform) : [1, 0, 0, 1, 0, 0];
 

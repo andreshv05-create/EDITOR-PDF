@@ -209,6 +209,104 @@ with sync_playwright() as p:
     if pg.locator('.doc').count() != 2: errors.append('renombrar carpeta')
     pg.locator('#mFolders button', has_text='Quitar carpeta').tap(); pg.wait_for_timeout(800)
     if pg.locator('#mFolders button', has_text='Contratos').count() or not pg.locator('.doc', has_text='factura nueva').count(): errors.append('quitar carpeta')
+    # ---- v1.6 ----
+    import zipfile, docx
+    from reportlab.pdfgen import canvas as rl
+    from reportlab.lib.utils import ImageReader
+    def pdf_of(data): return pypdf.PdfReader(io.BytesIO(data))
+    def last_saved():
+        return base64.b64decode(pg.evaluate('btoa(window._saved.at(-1)[2])'))
+    def save_now():
+        pg.evaluate('() => { window._saved = []; }'); pg.tap('#mSave'); pg.wait_for_timeout(3000); return last_saved()
+    def more(name):
+        pg.tap('#mMore'); pg.locator('#mSheet button', has_text=name).tap(); pg.wait_for_timeout(500)
+    def open_file(path):
+        fresh(); pg.set_input_files('#fOpen', str(path)); pg.wait_for_selector('.page'); pg.wait_for_timeout(1200)
+    c = rl.Canvas(str(OUT/'r.pdf'), pagesize=(612, 792))
+    for n in range(3):
+        c.setFont('Helvetica', 14); c.drawString(200, 500, f'Contrato hoja {n+1} <&> con acentos: número'); c.drawString(200, 470, 'segunda linea'); c.drawString(20, 770, 'ORILLA'); c.showPage()
+    c.save()
+    # recortar
+    open_file(OUT/'r.pdf'); more('Recortar'); pg.wait_for_selector('#mCropOne')
+    pg.tap('#mAuto'); pg.screenshot(path=str(OUT/'w1.png'))
+    h = pg.locator('#mScan circle').first.bounding_box()
+    box = pg.locator('#mScan svg').bounding_box()
+    pg.mouse.move(h['x']+12, h['y']+12); pg.mouse.down(); pg.mouse.move(box['x']+box['width']*.2, box['y']+box['height']*.2, steps=5); pg.mouse.up()
+    pg.tap('#mCropAll'); pg.wait_for_timeout(1500); pg.screenshot(path=str(OUT/'w2.png'))
+    out = pdf_of(save_now())
+    crop, media = out.pages[2].cropbox, out.pages[2].mediabox
+    print('recorte:', [round(float(v)) for v in crop], 'hoja', [round(float(v)) for v in media])
+    if not (crop.width < 500 and crop.height < 700 and media.width == 612): errors.append('recorte no exportado')
+    pg.tap('#mSearch'); pg.fill('#find', 'ORILLA'); pg.press('#find', 'Enter'); pg.wait_for_timeout(800)
+    if pg.inner_text('#findCount') not in ('0/0', 'Sin resultados', ''): print('buscar fuera del recorte:', pg.inner_text('#findCount'))
+    if pg.locator('.page .found').count(): errors.append('encuentra texto recortado')
+    pg.tap('#mSearch')
+    more('Recortar'); pg.wait_for_selector('#mUncrop'); pg.tap('#mUncrop'); pg.wait_for_timeout(800)
+    if float(pdf_of(save_now()).pages[0].cropbox.width) != 612: errors.append('no deshace el recorte')
+    # Word
+    more('Exportar'); pg.select_option('#ef', 'docx'); pg.evaluate('() => { window._saved = []; }'); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(3000)
+    data = last_saved(); (OUT/'r.docx').write_bytes(data)
+    if zipfile.ZipFile(io.BytesIO(data)).testzip() is not None: errors.append('docx dañado')
+    words = '\n'.join(p.text for p in docx.Document(io.BytesIO(data)).paragraphs)
+    if 'Contrato hoja 3 <&> con acentos: número' not in words or 'segunda linea' not in words: errors.append('texto del Word: ' + words[:200])
+    # rúbrica
+    pg.tap('#mFirm'); pg.locator('#mSheet button', has_text='Rúbrica').tap(); pg.wait_for_selector('#rp')
+    pg.locator('input[name=rs][value=text]').check(); pg.fill('#rt', 'AHV'); pg.check('#rl'); pg.screenshot(path=str(OUT/'w3.png')); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(800)
+    got = ['AHV' in p.extract_text() for p in pdf_of(save_now()).pages]
+    if got != [True, True, False]: errors.append('rúbrica: %s' % got)
+    pg.tap('#mFirm'); pg.locator('#mSheet button', has_text='Rúbrica').tap(); pg.wait_for_selector('#rp')
+    pg.locator('input[name=rs]').first.check(); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(1200)
+    out = pdf_of(save_now())
+    if any('AHV' in p.extract_text() or len(p.images) != 1 for p in out.pages): errors.append('rúbrica con firma guardada')
+    # quitar contraseña
+    import pikepdf
+    with pikepdf.open(OUT/'r.pdf') as d: d.save(OUT/'secreto.pdf', encryption=pikepdf.Encryption(user='abc123', owner='zzz', R=6))
+    fresh(); pg.set_input_files('#fOpen', str(OUT/'secreto.pdf')); pg.wait_for_selector('#t'); pg.fill('#t', 'abc123'); pg.tap('#dlg button[value=ok]'); pg.wait_for_selector('.page'); pg.wait_for_timeout(1500)
+    pg.evaluate('() => { window._saved = []; }'); more('Quitar contraseña'); pg.wait_for_timeout(6000)
+    out = pdf_of(last_saved())
+    if out.is_encrypted or len(out.pages) != 3 or 'Contrato hoja 2' not in out.pages[1].extract_text(): errors.append('quitar contraseña')
+    # seleccionar varios
+    fresh(); pg.tap('#mSelect')
+    pg.locator('.doc', has_text='r.pdf').first.tap(); pg.locator('.doc', has_text='a.pdf').last.tap(); pg.screenshot(path=str(OUT/'w4.png'))
+    pg.evaluate("() => { window._many = []; window.Android.shareAdd = n => window._many.push([n, window.Android.p.join('').slice(0, 5)]); window.Android.shareAll = () => window._many.push('fin'); }")
+    pg.tap('#mShareMany'); pg.wait_for_timeout(1500)
+    many = pg.evaluate('window._many')
+    if len(many) != 3 or many[-1] != 'fin' or many[0][1] != '%PDF-': errors.append('compartir varios: %s' % many)
+    pg.tap('#mSelect'); pg.locator('.doc', has_text='r.pdf').first.tap(); pg.locator('.doc', has_text='a.pdf').last.tap(); pg.tap('#mJoin'); pg.wait_for_timeout(2500)
+    if pg.locator('.page').count() != 6 or pg.inner_text('#mTitle') != 'Documentos unidos': errors.append('unir seleccionados: %d' % pg.locator('.page').count())
+    pg.tap('#mSave'); pg.wait_for_timeout(2500)
+    # respaldo y restauración
+    fresh()
+    pg.locator('#mFolders button', has_text='+ Carpeta').tap(); pg.fill('#t', 'Respaldadas'); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(300)
+    pg.locator('#mFolders button', has_text='Todos').tap(); pg.wait_for_timeout(300)
+    names = pg.locator('.doc b').all_inner_texts(); stamps = pg.evaluate("localStorage.getItem('editorpdf.sellos')")
+    pg.evaluate('() => { window._saved = []; }')
+    pg.tap('#mSettings'); pg.locator('#mSheet button', has_text='Respaldar').tap(); pg.fill('#bk1', 'clave larga'); pg.fill('#bk2', 'clave larga'); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(6000)
+    backup = last_saved(); (OUT/'x.respaldo').write_bytes(backup)
+    if backup[:8] != b'EPDFBK1E' or b'a.pdf' in backup: errors.append('respaldo sin cifrar')
+    pg.evaluate("() => new Promise(r => { localStorage.clear(); const q = indexedDB.deleteDatabase('editorpdf'); q.onblocked = q.onsuccess = q.onerror = () => r(); setTimeout(r, 1500); })")
+    fresh()
+    if pg.locator('.doc').count(): errors.append('no se limpió para probar la restauración')
+    def restore(password):
+        pg.set_input_files('#fRestore', str(OUT/'x.respaldo')); pg.wait_for_selector('#t'); pg.fill('#t', password); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(5000)
+    restore('mala')
+    if pg.locator('.doc').count(): errors.append('restauró con clave mala')
+    restore('clave larga')
+    if sorted(pg.locator('.doc b').all_inner_texts()) != sorted(names): errors.append('restauración de documentos')
+    if pg.evaluate("localStorage.getItem('editorpdf.sellos')") != stamps or not pg.locator('#mFolders button', has_text='Respaldadas').count(): errors.append('restauración de firmas o carpetas')
+    pg.locator('.doc', has_text='r.pdf').first.tap(); pg.wait_for_selector('.page')
+    # accesos directos
+    fresh()
+    with pg.expect_file_chooser(): pg.evaluate('() => { window.shortcut("card"); }')
+    # códigos QR (la librería se instala en GitHub)
+    if pg.evaluate('!!window.jsQR'):
+        qr = ImageReader(str(ROOT/'test/fixtures/qr.png'))
+        c = rl.Canvas(str(OUT/'qr.pdf'), pagesize=(612, 792)); c.drawString(72, 700, 'Factura'); c.drawImage(qr, 400, 90, 110, 110); c.save()
+        open_file(OUT/'qr.pdf'); more('Leer códigos'); pg.wait_for_selector('.qr', timeout=60000); pg.screenshot(path=str(OUT/'w5.png'))
+        if 'https://example.com/factura?folio=123' not in pg.inner_text('#dBody'): errors.append('QR: ' + pg.inner_text('#dBody'))
+        else: print('ok   lee el código QR')
+    elif os.environ.get('CI'): errors.append('falta el lector QR')
+    else: print('(sin lector QR local: se prueba en GitHub)')
     b.close()
 print(errors)
 sys.exit(1 if errors else 0)
