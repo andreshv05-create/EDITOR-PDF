@@ -427,14 +427,18 @@ function offlineOcr() {
   const get = id => document.getElementById(id)?.textContent;
   if (!get('ocr-core')) return {};
   if (!offlineCache) {
-    const url = (data, type) => URL.createObjectURL(new Blob([data], { type }));
-    const langs = { spa: url(b64bytes(get('ocr-spa')), 'application/gzip'), eng: url(b64bytes(get('ocr-eng')), 'application/gzip') };
-    const core = url(b64bytes(get('ocr-core')), 'text/javascript');
-    // el trabajador pide los idiomas a una dirección ficticia que se responde con los datos incluidos
-    const redirect = `const L=${JSON.stringify(langs)};const F=self.fetch.bind(self);self.fetch=(u,o)=>{const m=String(u).match(/\\/([a-z]+)\\.traineddata(\\.gz)?$/);return F(m&&L[m[1]]?L[m[1]]:u,o)};\n`;
-    offlineCache = { workerPath: url(new Blob([redirect, b64bytes(get('ocr-worker'))]), 'text/javascript'), corePath: core + '#core.js' };
+    // Abierto como archivo, el trabajador no puede leer otras direcciones de la página:
+    // por eso motor, núcleo e idiomas van dentro de un solo script.
+    const prelude = `const L={spa:"${get('ocr-spa')}",eng:"${get('ocr-eng')}"};
+const F=self.fetch.bind(self);self.fetch=(u,o)=>{const m=String(u).match(/\\/([a-z]+)\\.traineddata(\\.gz)?$/);
+return m&&L[m[1]]?Promise.resolve(new Response(Uint8Array.from(atob(L[m[1]]),c=>c.charCodeAt(0)))):F(u,o)};
+const I=self.importScripts.bind(self);self.importScripts=(...a)=>{const r=a.filter(u=>!String(u).startsWith('https://offline.invalid/'));if(r.length)I(...r)};
+`;
+    const script = new Blob([prelude, b64bytes(get('ocr-core')), '\n;\n', b64bytes(get('ocr-worker'))], { type: 'text/javascript' });
+    offlineCache = URL.createObjectURL(script);
   }
-  return { ...offlineCache, workerBlobURL: false, langPath: 'https://offline.invalid', cacheMethod: 'none', gzip: true };
+  return { workerPath: offlineCache, corePath: 'https://offline.invalid/core.js', workerBlobURL: false,
+    langPath: 'https://offline.invalid', cacheMethod: 'none', gzip: true };
 }
 
 /* ---------- versión web instalable ---------- */
