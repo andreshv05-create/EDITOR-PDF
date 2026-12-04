@@ -54,31 +54,68 @@ dialog textarea{width:420px;max-width:100%;height:110px}
 .field{display:grid;grid-template-columns:200px 260px;gap:8px;margin-bottom:6px;align-items:center;overflow-wrap:anywhere}
 #sigPad{border:1px solid var(--line);border-radius:8px;touch-action:none;cursor:crosshair;max-width:100%}
 #update{background:#e8590c;color:#fff;border-radius:6px;padding:5px 10px;font-weight:600;text-decoration:none}
-#bPages{display:none}
 body[data-tool=edit] .page svg{touch-action:auto}
-@media (max-width:800px){
-  .bar{flex-wrap:nowrap;overflow-x:auto;padding:6px;scrollbar-width:none}
-  .bar>*{flex:none;white-space:nowrap}
-  button{padding:9px 11px}
-  #bPages{display:inline-block}
-  #main{position:relative}
-  #side{display:none;position:absolute;inset:0 auto 0 0;z-index:5;box-shadow:4px 0 16px #0004}
-  body.side-open #side{display:flex}
-  #sideBtns button{padding:9px 3px}
-  #view{padding:8px}
-  .page{margin-bottom:10px}
-  #empty{margin:4vh auto;padding:20px}
-  dialog{padding:14px}
-  .field{grid-template-columns:1fr}
-  dialog textarea,#sigPad{width:100%}
-  #status{font-size:12px}
-}
+/* ---------- teléfono ---------- */
+#mTop,#mBottom,#mHome,#mSheet,#mChip,#mShade{display:none}
+body.mobile *{-webkit-tap-highlight-color:transparent}
+body.mobile{--bg:#26282d;--panel:#17181c;--ink:#f2f3f5;--mut:#9ba1ab;--line:#34363d;--acc:#4f8cff;font-size:15px;background:var(--bg)}
+body.mobile>.bar,body.mobile #empty{display:none}
+body.mobile button{background:transparent;color:var(--ink);border:0;border-radius:10px;padding:8px}
+body.mobile button.primary{background:var(--acc);color:#fff}
+body.mobile button:disabled{opacity:.3}
+body.mobile input,body.mobile select,body.mobile textarea{background:#0f1013;color:var(--ink);border-color:var(--line)}
+body.mobile input[type=search]{padding:10px 14px;border-radius:22px;width:100%}
+body.mobile dialog{background:#1f2126;color:var(--ink);border-color:var(--line);padding:16px;width:min(560px,94vw)}
+body.mobile dialog button{border:1px solid var(--line)}
+body.mobile dialog::backdrop{background:#000a}
+body.mobile .field{grid-template-columns:1fr}
+body.mobile dialog textarea,body.mobile #sigPad{width:100%}
+body.mobile #sigPad,body.mobile .stamps img{background:#fff}
+body.mobile svg.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+body.mobile.has-doc #mTop{display:flex;align-items:center;gap:2px;padding:8px 6px;background:var(--panel);border-bottom:1px solid var(--line)}
+#mTitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;padding:0 6px}
+#mFind{display:none;gap:4px;align-items:center;padding:6px 8px;background:var(--panel)}
+body.mobile.has-doc.searching #mFind{display:flex}
+body.mobile.has-doc #mBottom{display:grid;grid-template-columns:repeat(6,1fr);background:var(--panel);border-top:1px solid var(--line);padding:6px 2px 8px}
+body.mobile #mBottom button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;padding:6px 0;min-width:0}
+body.mobile #mBottom button.on{color:var(--acc);background:#4f8cff1f}
+body.mobile #main{position:relative}
+body.mobile:not(.has-doc) #main{display:none}
+body.mobile #view{padding:8px}
+body.mobile .page{margin-bottom:10px}
+body.mobile #side{display:none;position:absolute;inset:0 auto 0 0;z-index:5;box-shadow:4px 0 18px #000a}
+body.mobile.side-open #side{display:flex}
+body.mobile #sideBtns button{background:#26282d;padding:9px 3px}
+body.mobile .th.sel{background:#4f8cff2e}
+body.mobile #status{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:8;border:1px solid var(--line);border-radius:20px;padding:7px 16px;max-width:92vw;font-size:13px;text-align:center;pointer-events:none;opacity:0;transition:opacity .3s}
+body.mobile #status.show{opacity:1}
+body.mobile #mChip.show{display:flex;position:fixed;left:8px;right:8px;bottom:78px;z-index:7;align-items:center;gap:10px;background:#1f2126;border:1px solid var(--line);border-radius:14px;padding:8px 12px;box-shadow:0 6px 20px #0008}
+body.mobile #mChip.show~#status{bottom:150px}
+#mChip b{flex:1;font-size:13px}
+#mChip input[type=color]{width:34px;height:34px}
+body.mobile.sheet-open #mShade{display:block;position:fixed;inset:0;background:#0009;z-index:9}
+body.mobile.sheet-open #mSheet{display:block;position:fixed;left:0;right:0;bottom:0;z-index:10;background:#1f2126;border-radius:18px 18px 0 0;padding:10px 8px 16px;max-height:70vh;overflow:auto}
+#mSheet h4{margin:4px 12px 8px;font-size:13px;color:var(--mut)}
+body.mobile #mSheet button{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:13px 12px;font-size:15px}
+body.mobile:not(.has-doc) #mHome{display:flex;flex-direction:column;flex:1;min-height:0}
+#mHome header{padding:18px 16px 10px;background:var(--panel)}
+#mHome h1{margin:0 0 12px;font-size:22px}
+#mActions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 12px 4px}
+body.mobile #mActions button{display:flex;flex-direction:column;align-items:center;gap:8px;background:#1f2126;padding:14px 4px;font-size:12px}
+#mActions .ic{color:var(--acc)}
+#mList{flex:1;overflow:auto;padding:0 8px 90px}
+#mHome h2{margin:14px 8px 6px;font-size:14px;color:var(--mut)}
+.doc{display:flex;align-items:center;gap:12px;padding:9px 8px;border-bottom:1px solid var(--line)}
+.doc img,.doc .ph{width:46px;height:58px;object-fit:cover;object-position:top;background:#fff;border-radius:4px;flex:none}
+.doc div{flex:1;min-width:0}
+.doc b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.doc small{color:var(--mut)}
+body.mobile #mFab{position:fixed;right:18px;bottom:22px;background:var(--acc);color:#fff;border-radius:30px;padding:15px 24px;font-weight:600;box-shadow:0 8px 24px #0009}
 [hidden]{display:none!important}
 </style>
 </head>
 <body data-tool="select">
 <div class="bar">
-  <button id="bPages">Páginas</button>
   <button id="bOpen" class="primary" title="Ctrl+O">Abrir</button>
   <button id="bAdd" title="Agregar PDF o imágenes al final">Unir / agregar</button>
   <button id="bSave" class="primary" title="Ctrl+S" disabled>Guardar PDF</button>
@@ -123,6 +160,9 @@ body[data-tool=edit] .page svg{touch-action:auto}
   <label>Grosor <input type="number" id="oWidth" value="2" min="0.5" max="40" step="0.5"></label>
   <button id="bDel" disabled title="Supr">Borrar selección</button>
 </div>
+<div id="mTop"></div>
+<div id="mFind"></div>
+<div id="mHome"></div>
 <div id="main">
   <aside id="side">
     <div id="sideBtns">
@@ -142,7 +182,11 @@ body[data-tool=edit] .page svg{touch-action:auto}
     <div id="pages"></div>
   </section>
 </div>
+<div id="mChip"></div>
 <div id="status">Listo.</div>
+<div id="mBottom"></div>
+<div id="mShade"></div>
+<div id="mSheet"></div>
 
 <input type="file" id="fOpen" accept=".pdf,application/pdf,image/png,image/jpeg" multiple hidden>
 <input type="file" id="fImg" accept="image/*" hidden>

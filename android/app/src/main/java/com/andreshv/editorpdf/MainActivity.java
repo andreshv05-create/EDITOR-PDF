@@ -1,7 +1,7 @@
 package com.andreshv.editorpdf;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Insets;
@@ -51,6 +51,8 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         FrameLayout root = new FrameLayout(this);
         root.addView(web);
+        root.setBackgroundColor(0xFF17181C);
+        web.setBackgroundColor(0xFF17181C);
         // Android 15 dibuja bajo las barras del sistema: se deja el margen
         if (Build.VERSION.SDK_INT >= 30) {
             root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -161,6 +163,25 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> { pageReady = true; deliverShared(); });
         }
 
+        /** Comparte el archivo recibido por partes. */
+        @JavascriptInterface
+        public void share(String name) throws IOException {
+            pending.close();
+            pending = null;
+            File dir = new File(getCacheDir(), "share");
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) f.delete();
+            dir.mkdirs();
+            String safe = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+            if (safe.startsWith(".")) safe = "documento" + safe;
+            if (!new File(getCacheDir(), "saving").renameTo(new File(dir, safe))) throw new IOException("no se pudo preparar");
+            Uri uri = new Uri.Builder().scheme("content").authority(getPackageName() + ".share").appendPath(safe).build();
+            Intent send = new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri(safe, uri));
+            runOnUiThread(() -> startActivity(Intent.createChooser(send, "Compartir PDF")));
+        }
+
         @JavascriptInterface
         public void begin() throws IOException {
             if (pending != null) pending.close();
@@ -215,9 +236,6 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         web.evaluateJavascript("window.goBack ? window.goBack() : 'exit'", value -> {
             if ("\"exit\"".equals(value)) finish();
-            else if ("\"ask\"".equals(value))
-                new AlertDialog.Builder(this).setMessage("Hay cambios sin guardar. ¿Salir?")
-                        .setPositiveButton("Salir", (d, w) -> finish()).setNegativeButton("Seguir editando", null).show();
         });
     }
 

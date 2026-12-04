@@ -25,7 +25,7 @@ elif os.environ.get('REQUIRE_OCR'):
     raise SystemExit('Faltan los paquetes de OCR')
 # avisos de licencia de las librerias incluidas
 libs = '<!-- Incluye pdf.js (Apache-2.0, Mozilla), pdf-lib (MIT, Andrew Dillon) y las fuentes y decodificadores que acompañan a pdf.js; Tesseract.js y sus datos de idioma (Apache-2.0). -->\n' + libs
-js = '\n'.join((ROOT/'src'/f).read_text(encoding='utf-8') for f in ['app.js', 'extra.js']).replace('__VERSION__', VERSION).replace('/*ASSETS*/{}', json.dumps(assets))
+js = '\n'.join((ROOT/'src'/f).read_text(encoding='utf-8') for f in ['app.js', 'extra.js', 'mobile.js']).replace('__VERSION__', VERSION).replace('/*ASSETS*/{}', json.dumps(assets))
 html = (ROOT/'src/app.html').read_text(encoding='utf-8').replace('<!--LIBS-->', libs).replace('//APP', safe(js))
 (ROOT/'EditorPDF.html').write_text(html, encoding='utf-8')
 print(len(html)//1024, 'KB')

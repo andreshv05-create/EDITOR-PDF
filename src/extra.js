@@ -476,17 +476,9 @@ if (window.Android) {
       await openFiles([new File([blob], name, { type: 'application/pdf' })], true);
     } catch (e) { alert('No se pudo abrir: ' + e.message); }
   };
-  window.goBack = () => {
-    if ($('#dlg').open) { $('#dlg').close('cancel'); return 'stay'; }
-    if (document.body.classList.contains('side-open')) { document.body.classList.remove('side-open'); return 'stay'; }
-    if (tool !== 'select') { setTool('select'); return 'stay'; }
-    return dirty ? 'ask' : 'exit';
-  };
-  Android.ready();
 }
 
 /* ---------- pantallas táctiles ---------- */
-$('#bPages').onclick = () => document.body.classList.toggle('side-open');
 $('#thumbs').addEventListener('click', e => { if (e.target.closest('.th')) document.body.classList.remove('side-open'); });
 // arrastrar un elemento no debe desplazar la página
 $('#pages').addEventListener('touchstart', e => {

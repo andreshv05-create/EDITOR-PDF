@@ -110,7 +110,8 @@ async function openFiles(files, replace) {
     } catch (e) { console.error(e); alert('No se pudo abrir "' + f.name + '": ' + e.message); }
   }
   if (!added.length) { status('No se abrió ningún archivo.'); return; }
-  if (replace || !pages.length) {
+  const fresh = replace || !pages.length;
+  if (fresh) {
     pages = added; undo = []; redo = []; dirty = false;
     fileName = files[0].name.replace(/\.[^.]+$/, '');
     cur = added[0].id;
@@ -120,6 +121,7 @@ async function openFiles(files, replace) {
   refresh();
   if (replace) $('#view').scrollTop = $('#thumbs').scrollTop = 0;
   status(`${pages.length} página(s).`);
+  if (fresh) window.onOpened?.(files[0]);
 }
 
 /* ---------- dibujo en pantalla ---------- */
@@ -216,6 +218,7 @@ function drawOverlay(pageEl) {
   $('#bDel').disabled = sel === null;
   drawThumb(p);
   drawFound(p, svg);
+  window.onChange?.();
 }
 function drawThumb(p, t = $(`.th[data-id="${p.id}"]`)) {
   const svg = t?.querySelector('svg');
@@ -257,6 +260,7 @@ function refresh() {
   $('#zLabel').textContent = Math.round(scale * 100) + '%';
   for (const b of ['#bSave', '#bForm', '#bNums', '#bMark', '#bOcr', '#bSaveAs', '#bSplit', '#bExport', '#bScan']) $(b).disabled = !pages.length;
   $('#bUndo').disabled = !undo.length; $('#bRedo').disabled = !redo.length;
+  window.onChange?.();
 }
 function setCurrent(id, scroll) {
   cur = id;
@@ -267,12 +271,14 @@ function zoom(s) { scale = Math.min(4, Math.max(.25, s)); refresh(); }
 function fit(redraw = true) {
   const p = page(cur) || pages[0];
   if (!p) return;
-  const s = Math.min(1.8, Math.max(.25, ($('#view').clientWidth - (innerWidth <= 800 ? 18 : 60)) / viewport(p, 1).width));
+  document.body.classList.add('has-doc');   // la vista debe estar visible para medir su ancho
+  const s = Math.min(1.8, Math.max(.25, ($('#view').clientWidth - (document.body.classList.contains('mobile') ? 18 : 60)) / viewport(p, 1).width));
   if (redraw) zoom(s); else scale = s;
 }
 
 /* ---------- herramientas sobre la página ---------- */
 function setTool(t) {
+  queueMicrotask(() => window.onChange?.());
   tool = t; document.body.dataset.tool = t;
   $$('#tools [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   if (t !== 'select') sel = null;
@@ -848,7 +854,7 @@ async function save(list = pages, name = fileName + '_editado.pdf', { small = nu
         download(bytes, name);
       }
     } else download(bytes, name);
-    if (list === pages) dirty = false;
+    if (list === pages) { dirty = false; window.onSaved?.(bytes, name); }
     status('Guardado: ' + name + ' (' + sizeText(bytes.length) + ')' + (replaced ? ` — ${replaced} carácter(es) no compatibles se cambiaron por "?".` : ''));
   } catch (e) { console.error(e); alert('No se pudo guardar: ' + e.message); status('Error al guardar.'); }
 }
