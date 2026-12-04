@@ -22,7 +22,7 @@ jobs:
           REQUIRE_OCR: '1'
       - run: |
           sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
-          pip install playwright==1.55.0 pypdf pikepdf reportlab pillow cryptography
+          pip install playwright==1.55.0 pypdf pikepdf reportlab pillow cryptography python-docx
           playwright install --with-deps chromium
       - run: python test/ocr_y_web.py
       - run: python test/features.py
