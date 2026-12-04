@@ -15,6 +15,7 @@ if (isMobile) {
     form: 'M4 4h16v16H4zM8 9h8M8 13h8M8 17h4', split: 'M12 3v18M8 8l-4 4 4 4M16 8l4 4-4 4', export: 'M12 4v11M8 11l4 4 4-4M5 20h14',
     scan: 'M6 3h12l-2 18H4zM9 8h6M8 12h6', star: 'M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2-5.600-3.100-5.600 3.100 1.300-6.200L3 9.500l6.300-.7z',
     gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', print: 'M7 8V3h10v5M5 8h14v9h-3M8 14h8v7H8zM8 17H5V8',
+    card: 'M3 6h18v12H3zM6 10h5v5H6zM14 10h4M14 14h4', folder: 'M3 6h7l2 2h9v11H3z',
     date: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', check: 'M4 13l5 5L20 6', cross: 'M6 6l12 12M18 6L6 18', number: 'M9 4L7 20M17 4l-2 16M4 9h16M3 15h16', water: 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13',
   };
   const icon = n => `<svg class="ic" viewBox="0 0 24 24"><path d="${ICONS[n]}"/></svg>`;
@@ -115,12 +116,14 @@ if (isMobile) {
 
   /* ---------- inicio y recientes ---------- */
   $('#mHome').innerHTML = `<header><h1>Editor PDF</h1><input type="search" id="mFilter" placeholder="Buscar en recientes"></header>
-    <div id="mActions"></div><div id="mList"></div><button type="button" id="mFab">+ Abrir PDF</button>`;
+    <div id="mActions"></div><div id="mFolders"></div><div id="mList"></div><button type="button" id="mFab">+ Abrir PDF</button>`;
   const actions = $('#mActions');
   button(actions, 'open', 'Abrir archivo', () => pick(true));
   button(actions, 'camera', 'Escanear', () => scanner.start());
   button(actions, 'image', 'Fotos a PDF', () => $('#fImgOpen').click());
   button(actions, 'join', 'Unir varios', () => { status('Elige todos los archivos que quieras unir.'); pick(true); });
+  button(actions, 'card', 'Credencial', () => scanner.card());
+  button(actions, 'sign', 'Mi firma', () => signatureMenu());
   $('#mFab').onclick = () => pick(true);
   const imagePicker = Object.assign(document.createElement('input'), { type: 'file', id: 'fImgOpen', accept: 'image/*', multiple: true, hidden: true });
   imagePicker.onchange = async () => { await openFiles(imagePicker.files, true); imagePicker.value = ''; };
@@ -153,37 +156,93 @@ if (isMobile) {
       return (await renderFull(p, 110 / viewport(p, 1).width)).toDataURL('image/jpeg', .7);
     } catch { return ''; }   // p. ej. PDF con contraseña
   }
-  async function store(blob, name, thumb) {
+  async function store(blob, name, thumb, inherited) {
     if (blob.size > MAX_SIZE) return;
     try {
-      const fav = !!(await run('readonly', s => s.get(name)))?.fav;
-      await run('readwrite', s => s.put({ name, size: blob.size, date: Date.now(), blob, thumb, fav }));
-      // los favoritos no cuentan para el límite ni se borran solos
-      for (const old of (await all()).filter(i => !i.fav).slice(MAX_FILES)) await run('readwrite', s => s.delete(old.name));
+      const before = await run('readonly', s => s.get(name));
+      await run('readwrite', s => s.put({ name, size: blob.size, date: Date.now(), blob, thumb, fav: !!before?.fav, folder: before?.folder ?? inherited ?? null }));
+      // favoritos y documentos en carpetas no cuentan para el límite ni se borran solos
+      for (const old of (await all()).filter(i => !i.fav && !i.folder).slice(MAX_FILES)) await run('readwrite', s => s.delete(old.name));
       await list();
     } catch (e) { console.warn('recientes', e); }
   }
   const isLocked = () => pages.some(p => p.src && sources.get(p.src)?.encrypted);
-  window.onOpened = async file => store(file, file.name, isLocked() ? '' : await thumbnail());
+  window.onOpened = async file => {
+    try { docFolder = (await run('readonly', s => s.get(file.name)))?.folder ?? null; } catch { docFolder = null; }
+    await store(file, file.name, isLocked() ? '' : await thumbnail());
+  };
   window.onSaved = async (bytes, name) => {
     draft.clear();
     // un PDF guardado con contraseña no deja miniatura
     const protectedPdf = new TextDecoder('latin1').decode(bytes.slice(-2048)).includes('/Encrypt');
-    await store(new Blob([bytes], { type: 'application/pdf' }), name, protectedPdf ? '' : await thumbnail());
+    await store(new Blob([bytes], { type: 'application/pdf' }), name, protectedPdf ? '' : await thumbnail(), docFolder);
   };
 
+  /* carpetas dentro de la app */
+  let folder = null, docFolder = null;   // carpeta que se ve y carpeta del documento abierto
+  const FOLDERS = 'editorpdf.carpetas';
+  const folders = () => { try { return JSON.parse(localStorage.getItem(FOLDERS)) ?? []; } catch { return []; } };
+  const saveFolders = names => { try { localStorage.setItem(FOLDERS, JSON.stringify(names)); } catch { alert('No se pudo guardar la carpeta.'); } };
+  async function newFolder() {
+    const name = (await askText('Nombre de la carpeta', '', 'text'))?.trim().slice(0, 30);
+    if (name && !folders().includes(name)) saveFolders([...folders(), name]);
+    return name || null;
+  }
+  // cambia o quita la carpeta de todos los documentos que la tengan
+  async function relabel(from, to) {
+    for (const item of await all()) if (item.folder === from) await run('readwrite', s => s.put({ ...item, folder: to }));
+    if (docFolder === from) docFolder = to;
+  }
+  function chips() {
+    const row = $('#mFolders');
+    row.innerHTML = '';
+    const chip = (label, action, on) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label, onclick: action, className: on ? 'on' : '' });
+      row.appendChild(b);
+    };
+    chip('Todos', () => { folder = null; list(); }, !folder);
+    for (const name of folders()) chip(name, () => { folder = name; list(); }, folder === name);
+    chip('+ Carpeta', async () => { const name = await newFolder(); if (name) { folder = name; list(); } });
+    if (!folder) return;
+    chip('Renombrar', async () => {
+      const name = (await askText('Nuevo nombre de la carpeta', folder, 'text'))?.trim().slice(0, 30);
+      if (!name || name === folder || folders().includes(name)) return;
+      saveFolders(folders().map(f => (f === folder ? name : f)));
+      await relabel(folder, name);
+      folder = name; list();
+    });
+    chip('Quitar carpeta', async () => {
+      if (!confirm(`¿Quitar la carpeta "${folder}"? Sus documentos no se borran de inmediato: vuelven a recientes.`)) return;
+      saveFolders(folders().filter(f => f !== folder));
+      await relabel(folder, null);
+      folder = null; list();
+    });
+  }
+  function move(item) {
+    const put = async name => {
+      await run('readwrite', s => s.put({ ...item, folder: name }));
+      status(name ? `Movido a ${name}.` : 'Fuera de carpetas.');
+      list();
+    };
+    const mark = name => ((item.folder ?? null) === name ? ' ✓' : '');
+    sheet('Mover a carpeta', [...folders().map(name => ['folder', esc(name) + mark(name), () => put(name)]),
+      ['folder', 'Sin carpeta' + mark(null), () => put(null)],
+      ['join', 'Nueva carpeta…', async () => { const name = await newFolder(); if (name) put(name); }]])();
+  }
+
   async function list() {
+    chips();
     let items = [];
     try { items = await all(); } catch (e) { console.warn('recientes', e); }
     const q = fold($('#mFilter').value.trim()), box = $('#mList');
-    box.innerHTML = '<h2>Recientes</h2>';
-    const shown = items.filter(i => fold(i.name).includes(q)).sort((a, b) => !!b.fav - !!a.fav);
-    if (!shown.length) box.insertAdjacentHTML('beforeend', `<p style="color:var(--mut);padding:0 8px">${q ? 'Sin coincidencias.' : 'Aquí aparecerán los documentos que abras.'}</p>`);
+    box.innerHTML = `<h2>${folder ? esc(folder) : 'Recientes'}</h2>`;
+    const shown = items.filter(i => (!folder || i.folder === folder) && fold(i.name).includes(q)).sort((a, b) => !!b.fav - !!a.fav);
+    if (!shown.length) box.insertAdjacentHTML('beforeend', `<p style="color:var(--mut);padding:0 8px">${q ? 'Sin coincidencias.' : folder ? 'Carpeta vacía. Usa el botón de carpeta de un documento para moverlo aquí.' : 'Aquí aparecerán los documentos que abras.'}</p>`);
     for (const item of shown) {
       const row = document.createElement('div');
       row.className = 'doc';
       const when = new Date(item.date).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-      row.innerHTML = `${item.thumb ? `<img alt="" src="${esc(item.thumb)}">` : '<span class="ph"></span>'}<div><b>${esc(item.name)}</b><small>${when} · ${sizeText(item.size)}</small></div>`;
+      row.innerHTML = `${item.thumb ? `<img alt="" src="${esc(item.thumb)}">` : '<span class="ph"></span>'}<div><b>${esc(item.name)}</b><small>${when} · ${sizeText(item.size)}${item.folder && !folder ? ' · ' + esc(item.folder) : ''}</small></div>`;
       row.onclick = () => openFiles([new File([item.blob], item.name, { type: item.blob.type || 'application/pdf' })], true);
       const star = button(row, 'star', '', async e => {
         e.stopPropagation();
@@ -192,9 +251,10 @@ if (isMobile) {
       });
       star.classList.add('star');
       if (item.fav) star.classList.add('fav');
+      button(row, 'folder', '', e => { e.stopPropagation(); move(item); }).classList.add('move');
       button(row, 'trash', '', async e => {
         e.stopPropagation();
-        if (!confirm(`¿Quitar "${item.name}" de recientes? El archivo original no se borra.`)) return;
+        if (!confirm(`¿Quitar "${item.name}" de la app? El archivo original no se borra.`)) return;
         await run('readwrite', s => s.delete(item.name));
         list();
       });
@@ -205,6 +265,7 @@ if (isMobile) {
 
   /* ---------- salir, atrás y compartir ---------- */
   function closeDocument() {
+    docFolder = null;
     pages = []; undo = []; redo = []; dirty = false; sel = null; cur = null; pendingImage = null; found = []; foundQuery = '';
     for (const s of sources.values()) s.doc.loadingTask?.destroy();
     sources.clear(); images.clear();
@@ -321,7 +382,7 @@ if (isMobile) {
       last = key;
       const used = new Set(pages.map(p => p.src).filter(Boolean));
       const pictures = new Set(pages.flatMap(p => p.anns.map(a => a.img)).filter(Boolean));
-      const data = { fileName, state, date: Date.now(), uid,
+      const data = { fileName, docFolder, state, date: Date.now(), uid,
         sources: [...used].map(id => [id, { bytes: sources.get(id).bytes, name: sources.get(id).name }]),
         images: [...pictures].map(id => [id, images.get(id)]) };
       return (writing = run('readwrite', s => s.put(data, 'actual'), 'draft').catch(e => { last = ''; console.warn('borrador', e); }));
@@ -340,7 +401,7 @@ if (isMobile) {
         for (const [id, im] of data.images) images.set(id, im);
         pages = JSON.parse(data.state);
         pages.forEach(p => { if (p.src) p.src = ids.get(p.src); });
-        undo = []; redo = []; dirty = true; sel = null; cur = pages[0]?.id ?? null; fileName = data.fileName; last = '';
+        undo = []; redo = []; dirty = true; sel = null; cur = pages[0]?.id ?? null; fileName = data.fileName; docFolder = data.docFolder ?? null; last = '';
         $('#mDraft')?.remove(); offered = false;
         fit(false); refresh(); setTool('select');
         status('Borrador recuperado. Recuerda guardarlo.');
@@ -364,22 +425,32 @@ if (isMobile) {
     return { later, clear, offer, write };
   })();
 
-  /* ---------- escáner ---------- */
+  /* ---------- escáner: hojas, credencial y firma ---------- */
+  const CARD = [242.65, 153];   // 85.6 × 54 mm en puntos
+  const FILTERS = { color: 'Color', gris: 'Gris', bn: 'B y N', original: 'Original' };
   const scanner = (() => {
-    let screen = null, shots = [], append = false, source = null, corners = null;
-    const picker = Object.assign(document.createElement('input'), { type: 'file', id: 'fScan', accept: 'image/*', hidden: true });
-    picker.setAttribute('capture', 'environment');
-    document.body.appendChild(picker);
-    picker.onchange = async () => { if (picker.files[0]) await load(picker.files[0]); picker.value = ''; };
-    const take = () => (window.Android?.capture ? Android.capture() : picker.click());
+    let screen = null, shots = [], mode = 'pages', append = false, source = null, corners = null, pending = null, fromGallery = false;
+    const input = (id, camera) => {
+      const i = Object.assign(document.createElement('input'), { type: 'file', id, accept: 'image/*', hidden: true });
+      if (camera) i.setAttribute('capture', 'environment');
+      i.onchange = async () => {
+        try { if (i.files[0]) await load(i.files[0]); } catch (e) { alert('No se pudo leer la foto: ' + e.message); }
+        i.value = '';
+      };
+      document.body.appendChild(i);
+      return i;
+    };
+    const picker = input('fScan', true), gallery = input('fGallery', false);
+    const take = () => (fromGallery ? gallery.click() : window.Android?.capture ? Android.capture() : picker.click());
     window.captured = async ok => {
       if (!ok) return status('No se tomó la foto.');
       try { await load(await (await fetch('/capture', { cache: 'no-store' })).blob()); }
       catch (e) { alert('No se pudo leer la foto: ' + e.message); }
     };
-    const close = () => { screen?.remove(); screen = null; shots = []; source = null; };
+    const close = () => { screen?.remove(); screen = null; shots = []; source = pending = null; };
     function back() {
-      if (shots.length && !confirm(`¿Salir y descartar ${shots.length} página(s) escaneada(s)?`)) return;
+      const n = shots.length + (pending && mode !== 'sign' ? 1 : 0);
+      if (n && !confirm(`¿Salir y descartar ${n} foto(s) sin terminar?`)) return;
       close();
     }
     async function load(blob) {
@@ -389,7 +460,9 @@ if (isMobile) {
       source = Object.assign(document.createElement('canvas'), { width: Math.round(im.width * k), height: Math.round(im.height * k) });
       source.getContext('2d').drawImage(im, 0, 0, source.width, source.height);
       URL.revokeObjectURL(url);
-      corners = findCorners(source);
+      pending = null;
+      const W = source.width, H = source.height;
+      corners = mode === 'sign' ? [[W * .08, H * .3], [W * .92, H * .3], [W * .92, H * .7], [W * .08, H * .7]] : findCorners(source);
       adjust();
     }
     function frame(html, buttons) {
@@ -403,8 +476,10 @@ if (isMobile) {
         screen.querySelector('#mScanBar').appendChild(b);
       }
     }
+    const side = () => (mode === 'card' ? (shots.length ? 'Reverso. ' : 'Frente. ') : '');
     function adjust() {
-      frame('<p>Arrastra los puntos hasta las esquinas de la hoja.</p><div id="mScanArea"><div id="mScanBox"></div></div>', [
+      const help = mode === 'sign' ? 'Encierra solo tu firma con los cuatro puntos.' : side() + `Arrastra los puntos hasta las esquinas de la ${mode === 'card' ? 'credencial' : 'hoja'}.`;
+      frame(`<p>${help}</p><div id="mScanArea"><div id="mScanBox"></div></div>`, [
         ['Repetir', take], ['Toda la foto', () => { corners = [[0, 0], [source.width, 0], [source.width, source.height], [0, source.height]]; draw(); }],
         ['Cancelar', back], ['Usar esta', accept, true, 'mScanOk']]);
       const box = screen.querySelector('#mScanBox'), area = screen.querySelector('#mScanArea');
@@ -436,38 +511,151 @@ if (isMobile) {
       for (const [x, y] of corners) el('circle', { cx: x, cy: y, r: draw.radius, fill: '#fff', stroke: '#4f8cff', 'stroke-width': draw.radius / 4 }, svg);
     }
     function accept() {
-      const flat = warp(source, corners);
-      shots.push(enhance(flat, false, true, false).canvas.toDataURL('image/jpeg', .85) + '|' + flat.width + '|' + flat.height);
-      frame(`<p>${shots.length} página(s) escaneada(s)</p><div id="mScanArea"><img alt="" style="max-width:100%;max-height:100%" src="${shots.at(-1).split('|')[0]}"></div>`, [
-        ['Quitar y repetir', () => { shots.pop(); take(); }],
-        ['Otra página', take], ['Terminar', finish, true, 'mScanEnd']]);
+      let flat = warp(source, corners);
+      if (mode === 'sign') { pending = { flat, level: 20 }; return reviewSignature(); }
+      if (mode === 'card' && flat.height > flat.width) flat = turn(flat);   // la credencial va acostada
+      let filter = 'color';
+      try { filter = localStorage.getItem('editorpdf.filtro') ?? 'color'; } catch {}
+      pending = { flat, filter: mode === 'card' ? 'original' : filter };
+      review();
+    }
+    // vista de la foto ya recortada: filtro y giro antes de usarla
+    function review() {
+      const shown = applyFilter(pending.flat, pending.filter);
+      pending.result = { url: shown.toDataURL('image/jpeg', .88), w: shown.width, h: shown.height };
+      const more = mode === 'card'
+        ? (shots.length ? [['Terminar', () => { keep(); finish(); }, true, 'mScanEnd']]
+          : [['Solo frente', () => { keep(); finish(); }, false, 'mScanOne'], ['Tomar reverso', () => { keep(); take(); }, true, 'mScanNext']])
+        : [['Otra página', () => { keep(); take(); }, false, 'mScanNext'], ['Terminar', () => { keep(); finish(); }, true, 'mScanEnd']];
+      frame(`<p>${side()}Página ${shots.length + 1}</p><div id="mScanArea"><img alt="" id="mShot" src="${pending.result.url}"></div><div id="mFilters"></div>`,
+        [['Quitar y repetir', () => { pending = null; take(); }], ['Girar', () => { pending.flat = turn(pending.flat); review(); }, false, 'mTurn'], ...more]);
+      for (const [key, label] of Object.entries(FILTERS)) {
+        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label, className: key === pending.filter ? 'on' : '' });
+        b.dataset.f = key;
+        b.onclick = () => {
+          pending.filter = key;
+          if (mode === 'pages') try { localStorage.setItem('editorpdf.filtro', key); } catch {}
+          review();
+        };
+        screen.querySelector('#mFilters').appendChild(b);
+      }
+    }
+    function keep() { shots.push(pending.result); pending = null; }
+    function reviewSignature() {
+      const ink = cutInk(pending.flat, pending.level);
+      pending.result = ink;
+      const again = delta => () => { pending.level = Math.max(4, Math.min(80, pending.level + delta)); reviewSignature(); };
+      frame(`<p>${ink ? 'Así quedará tu firma.' : 'No se ve tinta. Prueba con "Más tinta" o repite la foto.'}</p><div id="mScanArea">${ink ? `<img alt="" id="mShot" class="paper" src="${ink.url}">` : ''}</div>`,
+        [['Repetir', take], ['Menos tinta', again(8)], ['Más tinta', again(-8)], ['Cancelar', back], ...(ink ? [['Guardar firma', saveSignature, true, 'mSignOk']] : [])]);
+    }
+    async function saveSignature() {
+      const { url } = pending.result;
+      close();
+      if (!storeStamps([...loadStamps(), { url, w: 180 }])) return;
+      if (pages.length) await placeImage(await dataFile(url), 180);
+      else status('Firma guardada. Úsala desde Firmar → Firmas y sellos.');
+    }
+    function addShot(page, shot, x, y, w, h) {
+      const id = 'i' + nid();
+      images.set(id, shot);
+      page.anns.push({ id: nid(), type: 'image', m: [1, 0, 0, -1, 0, page.view[3]], img: id, x, y, w, h });
     }
     function finish() {
-      const added = shots.map(entry => {
-        const [url, w, h] = entry.split('|'), id = 'i' + nid();
-        images.set(id, { url, w: +w, h: +h });
-        const height = Math.round(612 * h / w), page = blankPage(612, height);
-        page.anns.push({ id: nid(), type: 'image', m: [1, 0, 0, -1, 0, height], img: id, x: 0, y: 0, w: 612, h: height });
+      const card = mode === 'card';
+      let added;
+      if (card && shots.length) {
+        // frente y reverso en una hoja carta, a tamaño real
+        const page = blankPage(612, 792);
+        shots.forEach((shot, i) => addShot(page, shot, (612 - CARD[0]) / 2, 150 + i * (CARD[1] + 36), ...CARD));
+        added = [page];
+      } else added = shots.map(shot => {
+        const height = Math.round(612 * shot.h / shot.w), page = blankPage(612, height);
+        addShot(page, shot, 0, 0, 612, height);
         return page;
       });
       const joining = append && pages.length > 0;
       close();
       if (!added.length) return;
-      if (joining) commit(); else { undo = []; redo = []; sources.clear(); fileName = 'Escaneo ' + new Date().toLocaleDateString('es-MX').replace(/\//g, '-'); pages = []; dirty = true; }
+      if (joining) commit();
+      else {
+        undo = []; redo = []; sources.clear(); pages = []; dirty = true; docFolder = null;
+        fileName = (card ? 'Credencial ' : 'Escaneo ') + new Date().toLocaleDateString('es-MX').replace(/\//g, '-');
+      }
       pages.push(...added);
       cur = added[0].id; sel = null;
       fit(false); refresh(); setTool('select'); draft.later(true);
-      status('Listo. Usa Editar → Reconocer texto si quieres buscar o corregir.');
+      status(card ? 'Listo. Para que salga a tamaño real, imprime al 100 %, sin "ajustar a la página".' : 'Listo. Usa Editar → Reconocer texto si quieres buscar o corregir.');
+    }
+    function begin(kind, join, library) {
+      if (kind !== 'sign' && !join && dirty && !confirm('Hay cambios sin guardar. ¿Descartarlos?')) return;
+      mode = kind; append = join; fromGallery = library; shots = []; pending = null; take();
     }
     return {
-      start(join = false) {
-        if (!join && dirty && !confirm('Hay cambios sin guardar. ¿Descartarlos?')) return;
-        append = join; shots = []; take();
-      },
+      start: (join = false) => begin('pages', join, false),
+      card: () => begin('card', false, false),
+      signature: library => begin('sign', false, library),
       open: () => !!screen,
       back,
     };
   })();
+  const signatureMenu = () => sheet('Firma desde una foto (en papel blanco)', [['camera', 'Tomar foto', () => scanner.signature(false)], ['image', 'Elegir imagen', () => scanner.signature(true)]])();
+  window.signaturePhoto = signatureMenu;
+
+  const canvasOf = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  function turn(src) {
+    const c = canvasOf(src.height, src.width), x = c.getContext('2d');
+    x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(src, 0, 0);
+    return c;
+  }
+  // brillo de cada punto y promedio de su vecindad (aguanta sombras)
+  function localLight(data, w, h) {
+    const light = new Float32Array(w * h), sum = new Float64Array((w + 1) * (h + 1));
+    for (let y = 0; y < h; y++) for (let x = 0, row = 0; x < w; x++) {
+      const i = y * w + x;
+      light[i] = data[i * 4] * .3 + data[i * 4 + 1] * .59 + data[i * 4 + 2] * .11;
+      row += light[i];
+      sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row;
+    }
+    const r = Math.max(8, Math.round(Math.max(w, h) / 32));
+    const around = (x, y) => {
+      const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+      return (sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+    };
+    return { light, around };
+  }
+  function applyFilter(src, name) {
+    if (name === 'color') return enhance(src, false, true, false).canvas;
+    if (name === 'gris') return enhance(src, false, true, true).canvas;
+    if (name !== 'bn') return src;
+    const w = src.width, h = src.height, c = canvasOf(w, h), x = c.getContext('2d');
+    const img = src.getContext('2d').getImageData(0, 0, w, h), d = img.data, { light, around } = localLight(d, w, h);
+    for (let y = 0; y < h; y++) for (let px = 0; px < w; px++) {
+      const i = y * w + px;
+      d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = light[i] < around(px, y) * .87 || light[i] < 60 ? 0 : 255;
+    }
+    x.putImageData(img, 0, 0);
+    return c;
+  }
+  // deja solo la tinta (fondo transparente) y recorta lo que sobra
+  function cutInk(src, level) {
+    const k = Math.min(1, 900 / src.width), w = Math.max(1, Math.round(src.width * k)), h = Math.max(1, Math.round(src.height * k));
+    const c = canvasOf(w, h), x = c.getContext('2d');
+    x.drawImage(src, 0, 0, w, h);
+    const img = x.getImageData(0, 0, w, h), d = img.data, { light, around } = localLight(d, w, h);
+    let left = w, top = h, right = -1, bottom = -1;
+    for (let y = 0; y < h; y++) for (let px = 0; px < w; px++) {
+      const i = y * w + px, alpha = Math.max(0, Math.min(1, (around(px, y) - light[i] - level) / 25));
+      d[i * 4 + 3] = Math.round(alpha * 255);
+      for (let n = 0; n < 3; n++) d[i * 4 + n] *= .75;
+      if (alpha > .5) { left = Math.min(left, px); right = Math.max(right, px); top = Math.min(top, y); bottom = Math.max(bottom, y); }
+    }
+    if (right - left < 8 || bottom - top < 4) return null;
+    x.putImageData(img, 0, 0);
+    left = Math.max(0, left - 6); top = Math.max(0, top - 6); right = Math.min(w - 1, right + 6); bottom = Math.min(h - 1, bottom + 6);
+    const out = canvasOf(right - left + 1, bottom - top + 1);
+    out.getContext('2d').drawImage(c, left, top, out.width, out.height, 0, 0, out.width, out.height);
+    return { url: out.toDataURL('image/png'), w: out.width, h: out.height };
+  }
 
   // esquinas de la hoja: la zona clara más grande de la foto
   function findCorners(canvas) {

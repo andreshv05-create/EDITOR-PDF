@@ -160,7 +160,7 @@ async function stampsDialog() {
       || '<span style="color:var(--mut)">Aún no hay firmas ni sellos guardados.</span>';
   };
   await dialog('Firmas y sellos', `<div class="stamps"></div>
-    <p><button type="button" data-new="draw">Dibujar firma</button> <button type="button" data-new="file">Cargar imagen (firma o sello)</button></p>
+    <p><button type="button" data-new="draw">Dibujar firma</button> <button type="button" data-new="file">Cargar imagen (firma o sello)</button> ${window.signaturePhoto ? '<button type="button" data-new="photo">Firma desde foto</button>' : ''}</p>
     <p style="display:flex;gap:8px;flex-wrap:wrap">
       <input id="sText" list="sList" value="PAGADO" maxlength="30"><datalist id="sList"><option>PAGADO</option><option>RECIBIDO</option><option>AUTORIZADO</option><option>CANCELADO</option><option>COPIA</option></datalist>
       <input type="color" id="sColor" value="#c81e1e"><label><input type="checkbox" id="sDate" checked> con fecha de hoy</label>
@@ -181,6 +181,7 @@ async function stampsDialog() {
   $('#dBody').onclick = null;
   if (!action) return;
   if (action.kind === 'draw') return drawSignature();
+  if (action.kind === 'photo') return window.signaturePhoto();
   if (action.kind === 'file') {
     const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
     input.onchange = async () => {

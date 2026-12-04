@@ -74,7 +74,7 @@ with sync_playwright() as p:
     print('esquinas:', [(round(x), round(y)) for x, y in got])
     if any(abs(x-a) > 25 or abs(y-c) > 25 for (x, y), (a, c) in zip(got, quad)): errors.append('esquinas mal detectadas')
     pg.screenshot(path=str(OUT/'s1.png')); pg.tap('#mScanOk'); pg.wait_for_timeout(800); pg.screenshot(path=str(OUT/'s2.png'))
-    with pg.expect_file_chooser() as fc: pg.locator('#mScanBar button').nth(1).tap()
+    with pg.expect_file_chooser() as fc: pg.tap('#mScanNext')
     fc.value.set_files(str(OUT/'foto.jpg')); pg.wait_for_selector('#mScanOk'); pg.tap('#mScanOk'); pg.tap('#mScanEnd'); pg.wait_for_timeout(1500)
     if pg.locator('.page').count() != 2: errors.append('el escaneo no creó 2 páginas')
     if pg.inner_text('#mPage') != '1 / 2': errors.append('contador: ' + pg.inner_text('#mPage'))
@@ -128,6 +128,87 @@ with sync_playwright() as p:
     pg.evaluate("() => { window._printed = null; window.Android.print = n => { window._printed = [n, window.Android.p.join('').slice(0, 5)]; }; }")
     pg.tap('#mMore'); pg.locator('#mSheet button', has_text='Imprimir').tap(); pg.wait_for_timeout(2500)
     if (pg.evaluate('window._printed') or ['', ''])[1] != '%PDF-': errors.append('imprimir')
+    # ---- v1.5 ----
+    def fresh():
+        pg.goto((ROOT/'EditorPDF.html').as_uri()); pg.wait_for_timeout(1200)
+        if pg.locator('#mDiscard').count(): pg.tap('#mDiscard'); pg.wait_for_timeout(300)
+    def shoot(locator, path):
+        with pg.expect_file_chooser() as fc: locator.tap()
+        fc.value.set_files(str(path))
+    def action(name): return pg.locator('#mActions button', has_text=name)
+    fresh()
+    pg.screenshot(path=str(OUT/'v0.png'))
+    # credencial: frente y reverso en una sola hoja a tamaño real
+    def card(color, name):
+        im = Image.new('RGB', (1600, 1200), (45, 40, 38)); d = ImageDraw.Draw(im)
+        d.polygon([(260, 300), (1340, 340), (1320, 1010), (240, 970)], fill=color)
+        d.rectangle((330, 420, 620, 800), fill=(120, 90, 80))
+        for i in range(5): d.line([(700, 480+i*80), (1220, 500+i*80)], fill=(30, 30, 30), width=18)
+        im.save(OUT/name); return OUT/name
+    front, rear = card((190, 220, 205), 'frente.jpg'), card((225, 200, 215), 'reverso.jpg')
+    shoot(action('Credencial'), front); pg.wait_for_selector('#mScanOk'); pg.tap('#mScanOk'); pg.wait_for_selector('#mScanNext')
+    pg.screenshot(path=str(OUT/'v1.png'))
+    shoot(pg.locator('#mScanNext'), rear); pg.wait_for_selector('#mScanOk'); pg.tap('#mScanOk'); pg.tap('#mScanEnd'); pg.wait_for_timeout(1500)
+    pg.screenshot(path=str(OUT/'v2.png'))
+    if pg.locator('.page').count() != 1: errors.append('credencial: debe ser 1 hoja')
+    pg.evaluate("() => { window._saved = []; }"); pg.tap('#mSave'); pg.wait_for_timeout(3000)
+    pdf = pypdf.PdfReader(io.BytesIO(base64.b64decode(pg.evaluate('btoa(window._saved[0][2])'))))
+    box = pdf.pages[0].mediabox
+    if (round(box.width), round(box.height)) != (612, 792) or len(pdf.pages[0].images) != 2: errors.append('credencial: hoja o imágenes')
+    sizes = []
+    def visit(op, args, cm, tm):
+        if op == b'Do': sizes.append((round(abs(cm[0]), 1), round(abs(cm[3]), 1)))
+    pdf.pages[0].extract_text(visitor_operand_before=visit)
+    print('credencial en el PDF (puntos):', sizes)
+    # filtros y giro
+    fresh()
+    shoot(action('Escanear'), OUT/'foto.jpg'); pg.wait_for_selector('#mScanOk'); pg.tap('#mScanOk'); pg.wait_for_selector('#mShot')
+    src = lambda: pg.get_attribute('#mShot', 'src')
+    seen = {src()}
+    for f in ['gris', 'bn', 'original']:
+        pg.tap(f'#mFilters button[data-f={f}]'); pg.wait_for_timeout(400); seen.add(src())
+        if f == 'bn': pg.screenshot(path=str(OUT/'v3.png'))
+    if len(seen) != 4: errors.append('los filtros no cambian la imagen')
+    dims = "() => { const i = document.querySelector('#mShot'); return [i.naturalWidth, i.naturalHeight]; }"
+    w0 = pg.evaluate(dims); pg.tap('#mTurn'); pg.wait_for_timeout(500)
+    if pg.evaluate(dims) != w0[::-1]: errors.append('no gira')
+    pg.tap('#mScanEnd'); pg.wait_for_timeout(1200)
+    if pg.locator('.page').count() != 1: errors.append('escaneo con filtro')
+    pg.tap('#mSave'); pg.wait_for_timeout(2500)
+    # firma desde foto, sobre papel con sombra
+    fresh()
+    sign = Image.new('RGB', (1400, 1000)); d = ImageDraw.Draw(sign)
+    for x in range(1400): d.line([(x, 0), (x, 1000)], fill=(240-x//14,)*3)
+    d.line([(300, 560), (420, 420), (470, 600), (600, 450), (720, 570), (900, 430), (1050, 520)], fill=(25, 35, 100), width=14, joint='curve')
+    sign.save(OUT/'firma.jpg')
+    action('Mi firma').tap(); shoot(pg.locator('#mSheet button').nth(1), OUT/'firma.jpg'); pg.wait_for_selector('#mScanOk'); pg.tap('#mScanOk')
+    pg.wait_for_selector('#mSignOk'); pg.screenshot(path=str(OUT/'v4.png'))
+    ink = pg.evaluate("""async () => { const i = document.querySelector('#mShot'); await i.decode();
+      const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height).data; let solid = 0; for (let n = 3; n < d.length; n += 4) if (d[n] > 128) solid++;
+      return [c.width, c.height, solid / (c.width * c.height), d[3]]; }""")
+    print('firma recortada:', ink)
+    if not (0.01 < ink[2] < 0.35 and ink[3] == 0 and ink[0] > ink[1] * 2): errors.append('firma mal recortada')
+    pg.tap('#mSignOk'); pg.wait_for_timeout(500)
+    if len(pg.evaluate("JSON.parse(localStorage.getItem('editorpdf.sellos') || '[]')")) < 1: errors.append('firma no guardada')
+    # carpetas
+    pg.locator('#mFolders button', has_text='+ Carpeta').tap(); pg.fill('#t', 'Facturas'); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(400)
+    if pg.locator('.doc').count() != 0: errors.append('carpeta nueva no está vacía')
+    pg.locator('#mFolders button', has_text='Todos').tap(); pg.wait_for_timeout(300)
+    pg.locator('.doc', has_text='a.pdf').last.locator('.move').tap(); pg.locator('#mSheet button', has_text='Facturas').tap(); pg.wait_for_timeout(400)
+    pg.screenshot(path=str(OUT/'v5.png'))
+    pg.locator('#mFolders button', has_text='Facturas').tap(); pg.wait_for_timeout(400)
+    if pg.locator('.doc').count() != 1: errors.append('mover a carpeta')
+    # el guardado de un documento de la carpeta se queda en la misma carpeta
+    pg.locator('.doc').first.tap(); pg.wait_for_selector('.page'); pg.wait_for_timeout(800)
+    pg.tap('#mTitle'); pg.fill('#t', 'factura nueva'); pg.tap('#dlg button[value=ok]'); pg.tap('#mSave'); pg.wait_for_timeout(2500)
+    pg.tap('#mBack'); pg.wait_for_timeout(1000)
+    if pg.locator('.doc', has_text='factura nueva').count() != 1: errors.append('la copia guardada no quedó en la carpeta')
+    pg.screenshot(path=str(OUT/'v6.png'))
+    pg.locator('#mFolders button', has_text='Renombrar').tap(); pg.fill('#t', 'Contratos'); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(600)
+    if pg.locator('.doc').count() != 2: errors.append('renombrar carpeta')
+    pg.locator('#mFolders button', has_text='Quitar carpeta').tap(); pg.wait_for_timeout(800)
+    if pg.locator('#mFolders button', has_text='Contratos').count() or not pg.locator('.doc', has_text='factura nueva').count(): errors.append('quitar carpeta')
     b.close()
 print(errors)
 sys.exit(1 if errors else 0)

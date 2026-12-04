@@ -1,14 +1,8 @@
 **Android:** descarga `EditorPDF.apk` e instálalo encima del anterior.
 **Windows:** descarga `EditorPDF.html` y ábrelo con Edge o Chrome.
 
-**Nuevo en 1.4.0**
-- Escanear con la cámara: varias hojas, recorte de esquinas y corrección de perspectiva.
-- Borrador automático de los cambios sin guardar.
-- Bloqueo con huella o PIN (en Ajustes).
-- Controles más grandes para mover y cambiar tamaño con el dedo.
-- Fecha, ✓, ✗ e iniciales con un toque (en Firmar).
-- Recibir fotos compartidas desde otras apps para hacer un PDF.
-- Cambiar nombre y marcar favoritos.
-- Imprimir.
-- Número de página e ir a una página.
-- Tema claro, oscuro o según el teléfono.
+**Nuevo en 1.5.0 (teléfono)**
+- Credencial: frente y reverso en una sola hoja, a tamaño real al imprimir al 100 %.
+- Filtros al escanear (color, gris, blanco y negro, original) y botón para girar.
+- Firma desde una foto: quita el fondo del papel y la guarda.
+- Carpetas para organizar los documentos dentro de la app.
