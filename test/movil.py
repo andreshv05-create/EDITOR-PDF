@@ -28,7 +28,7 @@ with sync_playwright() as p:
     pg.locator('.page').nth(1).tap(position={'x': 120, 'y': 200}); pg.fill('#t', 'Hola desde el teléfono'); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(500)
     pg.screenshot(path=str(OUT/'m4.png'))
     if not pg.locator('#mDel').is_visible(): errors.append('no se puede borrar la selección')
-    pg.tap('#mDone'); pg.tap('#mHigh'); pg.tap('#mDone')
+    pg.tap('#mDone'); pg.tap('#mMark'); pg.locator('#mSheet button', has_text='Resaltar').tap(); pg.tap('#mDone')
     pg.tap('#mShare'); pg.wait_for_timeout(1500)
     if not pg.evaluate('window._shared && window._shared[1] > 1000'): errors.append('no compartió')
     pg.tap('#mSave'); pg.wait_for_timeout(2500)
@@ -102,7 +102,7 @@ with sync_playwright() as p:
     if pg.locator('#mDraft').count(): errors.append('el borrador sigue tras guardar')
     # borrador con PDF original
     pg.locator('.doc', has_text='a.pdf').first.tap(); pg.wait_for_selector('.page'); pg.wait_for_timeout(800)
-    pg.tap('#mHigh'); r = pg.locator('.page').first.bounding_box()
+    pg.tap('#mMark'); pg.locator('#mSheet button', has_text='Resaltar').tap(); r = pg.locator('.page').first.bounding_box()
     pg.mouse.move(r['x']+30, r['y']+40); pg.mouse.down(); pg.mouse.move(r['x']+200, r['y']+60, steps=4); pg.mouse.up(); pg.wait_for_timeout(2500)
     pg.reload(); pg.wait_for_timeout(1500); pg.tap('#mRestore'); pg.wait_for_timeout(1500)
     if pg.locator('.page').count() != 3 or pg.locator('.page svg rect').count() < 1: errors.append('borrador de PDF')
@@ -219,7 +219,7 @@ with sync_playwright() as p:
     def save_now():
         pg.evaluate('() => { window._saved = []; }'); pg.tap('#mSave'); pg.wait_for_timeout(3000); return last_saved()
     def more(name):
-        pg.tap('#mMore'); pg.locator('#mSheet button', has_text=name).tap(); pg.wait_for_timeout(500)
+        pg.tap('#mMore'); pg.locator('#mSheet button', has_text=name).first.tap(); pg.wait_for_timeout(500)
     def open_file(path):
         fresh(); pg.set_input_files('#fOpen', str(path)); pg.wait_for_selector('.page'); pg.wait_for_timeout(1200)
     c = rl.Canvas(str(OUT/'r.pdf'), pagesize=(612, 792))
@@ -323,7 +323,7 @@ with sync_playwright() as p:
     c.save()
     open_file(OUT/'f.pdf')
     def assist(name):
-        more('Asistente'); pg.locator('#mSheet button', has_text=name).tap(); pg.wait_for_timeout(500)
+        pg.tap('#mAssist'); pg.locator('#mSheet button', has_text=name).tap(); pg.wait_for_timeout(500)
     assist('Resumir'); pg.select_option('#sn', '3'); pg.tap('#dlg button[value=ok]'); pg.wait_for_selector('#rCopy')
     if pg.locator('#dBody li').count() != 3 or 'impresión' not in pg.inner_text('#dBody'): errors.append('resumen: ' + pg.inner_text('#dBody'))
     pg.tap('#dlg button[value=cancel]'); pg.wait_for_timeout(300)
@@ -390,7 +390,7 @@ with sync_playwright() as p:
     c.setFont('Helvetica', 12); c.drawString(60, 700, 'Tercera frase en la otra hoja.'); c.save()
     open_file(OUT/'v.pdf')
     pg.evaluate("() => { window._said = []; window.Android.speak = (t, l, r, id) => { window._said.push([t, l, r]); window._id = id; }; window.Android.stopSpeaking = () => {}; window.Android.keepAwake = on => window._awake = on; }")
-    more('Asistente'); pg.locator('#mSheet button', has_text='Leer').tap(); pg.wait_for_selector('#mRead'); pg.wait_for_timeout(500)
+    pg.tap('#mAssist'); pg.locator('#mSheet button', has_text='Leer').tap(); pg.wait_for_selector('#mRead'); pg.wait_for_timeout(500)
     pg.screenshot(path=str(OUT/'z1.png'))
     for _ in range(2): pg.evaluate('window.spoke(window._id, true)'); pg.wait_for_timeout(600)
     said = [x[0] for x in pg.evaluate('window._said')]
@@ -406,11 +406,83 @@ with sync_playwright() as p:
     pages_[0].save(OUT/'pesado.pdf', save_all=True, append_images=pages_[1:], quality=95, resolution=150)
     def to_size(mb):
         open_file(OUT/'pesado.pdf'); pg.evaluate('() => { window._saved = []; }')
-        more('Comprimir'); pg.select_option('#oc', 'max'); pg.fill('#mb', str(mb)); pg.tap('#dlg button[value=ok]')
+        more('Comprimir'); pg.wait_for_selector('#oc'); pg.select_option('#oc', 'max'); pg.fill('#mb', str(mb)); pg.tap('#dlg button[value=ok]')
         pg.wait_for_function('window._saved.length > 0', timeout=120000)
         return pg.evaluate('window._saved[0][2].length')
     size = to_size(0.8); print('original', (OUT/'pesado.pdf').stat().st_size, '-> con tope 0.8 MB:', size)
     if not 0 < size <= 800000: errors.append('no cumple el peso: %s' % size)
+    # ---- v1.9 ----
+    # menú Más por secciones y usadas hace poco
+    open_file(OUT/'f.pdf'); pg.tap('#mMore'); pg.wait_for_timeout(300)
+    heads = pg.locator('#mSheet h5').all_inner_texts()
+    print('secciones:', heads)
+    if [h.lower() for h in heads][-4:] != ['documento', 'convertir y enviar', 'seguridad', 'herramientas']: errors.append('secciones: %s' % heads)
+    pg.screenshot(path=str(OUT/'n1.png')); pg.evaluate('window.goBack()')
+    if pg.locator('#mSheet button', has_text='Borrador').count(): errors.append('borrador sigue en otro menú')
+    # nombre automático
+    pg.tap('#mMore'); pg.locator('#mSheet button', has_text='Nombre automático').first.tap(); pg.wait_for_selector('#t')
+    name = pg.input_value('#t'); print('nombre sugerido:', name)
+    if name != 'Contrato_ABC010203XY9_2027-01-15': errors.append('nombre: ' + name)
+    pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(300)
+    if pg.inner_text('#mTitle') != name: errors.append('no cambió el nombre')
+    # al guardar con nombre genérico lo propone
+    pg.tap('#mTitle'); pg.fill('#t', 'Escaneo 1-1-2027'); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(400)
+    pg.evaluate("() => { window._saved = []; }"); pg.tap('#mSave'); pg.wait_for_selector('#t')
+    if pg.input_value('#t') != name: errors.append('no propone nombre al guardar')
+    pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(3000)
+    if pg.evaluate('window._saved[0] && window._saved[0][0]') != name + '_editado.pdf' and pg.evaluate('window._saved[0] && window._saved[0][0]') != name + '.pdf': print('guardado como', pg.evaluate('window._saved[0] && window._saved[0][0]'))
+    # mis datos
+    pg.tap('#mFirm'); pg.locator('#mSheet button', has_text='mis datos').tap(); pg.wait_for_selector('#mSet'); pg.wait_for_timeout(300)
+    pg.fill('[data-my=rfc]', 'XAXX010101000'); pg.locator('[data-my=rfc]').blur(); pg.tap('#mSetBack')
+    pg.tap('#mFirm'); pg.locator('#mSheet button', has_text='mis datos').tap(); pg.locator('#mSheet button', has_text='XAXX010101000').tap()
+    pg.locator('.page').first.tap(position={'x': 100, 'y': 400}); pg.wait_for_timeout(300); pg.tap('#mDone')
+    if pg.locator('.page').first.locator('svg text', has_text='XAXX010101000').count() != 1: errors.append('mis datos no se pusieron')
+    # nota adhesiva
+    pg.tap('#mMark'); pg.locator('#mSheet button', has_text='Nota').tap(); pg.locator('.page').first.tap(position={'x': 150, 'y': 300}, force=True)
+    pg.wait_for_selector('#nt'); pg.fill('#nt', 'Revisar la cláusula de garantía antes de firmar el contrato'); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(500)
+    pg.screenshot(path=str(OUT/'n2.png'))
+    if pg.locator('.page').first.locator('svg text', has_text='Revisar la').count() != 1: errors.append('nota')
+    # marca de trámite
+    more('trámite'); pg.fill('#t', 'apertura de cuenta'); pg.tap('#dlg button[value=ok]'); pg.wait_for_timeout(500)
+    if pg.locator('.page').first.locator('svg text', has_text='TRÁMITE DE APERTURA').count() != 3: errors.append('marca de trámite')
+    pg.screenshot(path=str(OUT/'n3.png'))
+    data = save_now(); txt = pdf_of(data).pages[0].extract_text(); print('guardado:', len(data))
+    if 'TRÁMITE DE APERTURA' not in txt or 'Revisar la cláusula' not in txt: errors.append('no se guardan marca/nota: ' + txt[:300])
+    # páginas como JPG
+    pg.evaluate("() => { window._sharedMany = []; window.Android.shareAdd = n => window._sharedMany.push(n); window.Android.shareAll = () => {}; }")
+    more('JPG'); pg.wait_for_timeout(3000)
+    if pg.evaluate('window._sharedMany') != [name + '_pag1.jpg']: errors.append('jpg: %s' % pg.evaluate('window._sharedMany'))
+    # comparar
+    c = rl.Canvas(str(OUT/'f2.pdf'), pagesize=(612, 792))
+    lines2 = ['Contrato de arrendamiento de equipo de impresión.', 'La renta mensual del equipo de impresión es de $2,900.00 pesos.', 'El contrato inicia el 15 de enero de 2027 y termina el 14/01/2028.',
+              'RFC del proveedor: ABC010203XY9. Correo: ventas@ejemplo.com', 'Teléfono: 662 123 4567', 'El equipo de impresión se entrega instalado en la oficina.', 'Se agrega una penalización por retraso.']
+    c.setFont('Helvetica', 12)
+    for i, line in enumerate(lines2): c.drawString(60, 720 - i*28, line)
+    c.save()
+    open_file(OUT/'f.pdf'); more('Comparar'); pg.set_input_files('input[accept="application/pdf"][hidden]', str(OUT/'f2.pdf')); pg.wait_for_selector('.cmp', timeout=30000)
+    pg.screenshot(path=str(OUT/'n4.png'))
+    cmp_ = pg.inner_text('.cmp'); print('comparar:', cmp_.replace('\n', ' | ')[:400])
+    for want in ['2,900.00', 'garantía', 'penalización']:
+        if want not in cmp_: errors.append('comparar no ve ' + want)
+    if 'impresión se entrega' in cmp_: errors.append('comparar marca lo igual')
+    pg.tap('#dlg button[value=cancel]')
+    # compartir ligero
+    open_file(OUT/'pesado.pdf'); pg.evaluate('() => { window._shared = null; }'); pg.tap('#mShare'); pg.wait_for_selector('[name=sz]')
+    pg.locator('[name=sz][value="2000000"]').check(); pg.tap('#dlg button[value=ok]')
+    pg.wait_for_function('window._shared', timeout=120000)
+    print('compartido ligero:', pg.evaluate('window._shared'))
+    if not 0 < pg.evaluate('window._shared[1]') <= 2_000_000: errors.append('compartir ligero')
+    # papelera
+    home(); pg.wait_for_timeout(800)
+    before = pg.locator('#mList .doc').count()
+    pg.on('dialog', lambda d: None)
+    pg.locator('#mList .doc', has_text='v.pdf').locator('button').last.tap(); pg.wait_for_timeout(800)
+    if pg.locator('#mList .doc').count() != before - 1: errors.append('no se quitó')
+    pg.locator('#mFolders button', has_text='Papelera').tap(); pg.wait_for_timeout(500); pg.screenshot(path=str(OUT/'n5.png'))
+    if not pg.locator('#mList .doc', has_text='v.pdf').count(): errors.append('no está en la papelera')
+    pg.locator('#mList .doc .restore').first.tap(); pg.wait_for_timeout(600)
+    pg.evaluate('window.goBack()'); pg.wait_for_timeout(500)
+    if pg.locator('#mList .doc').count() != before: errors.append('no se restauró de la papelera')
     b.close()
 print(errors)
 sys.exit(1 if errors else 0)

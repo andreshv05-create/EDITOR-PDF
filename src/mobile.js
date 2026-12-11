@@ -15,6 +15,7 @@ if (isMobile) {
     form: 'M4 4h16v16H4zM8 9h8M8 13h8M8 17h4', split: 'M12 3v18M8 8l-4 4 4 4M16 8l4 4-4 4', export: 'M12 4v11M8 11l4 4 4-4M5 20h14',
     scan: 'M6 3h12l-2 18H4zM9 8h6M8 12h6', star: 'M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2-5.600-3.100-5.600 3.100 1.300-6.200L3 9.500l6.300-.7z',
     gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', print: 'M7 8V3h10v5M5 8h14v9h-3M8 14h8v7H8zM8 17H5V8',
+    note: 'M5 4h14v11l-5 5H5zM14 20v-5h5',
     speaker: 'M4 9h4l5-4v14l-5-4H4zM16 9c1.5 1.5 1.5 4.500 0 6M18.5 6.500c3 3 3 8 0 11',
     wand: 'M4 20L15 9M14 4v3M19 9h-3M18 4l-2 2M9 5h2M20 14v2', summary: 'M5 6h14M5 10h14M5 14h9M5 18h6', table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
     globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
@@ -26,6 +27,7 @@ if (isMobile) {
   const click = id => () => $(id).click();
   const useTool = t => () => { setTool(t); status(TOOL_HELP[t] ?? ''); };
   const TOOL_NAMES = { edit: 'Editar texto', text: 'Agregar texto', highlight: 'Resaltar', pen: 'Lápiz', line: 'Línea', arrow: 'Flecha', rect: 'Rectángulo', white: 'Tapar', redact: 'Censurar', image: 'Colocar imagen', quick: 'Toca donde va' };
+  const QUICK_NAMES = { note: 'Toca donde va la nota', data: 'Toca donde va el dato' };
   const TOOL_HELP = { edit: 'Toca una línea de texto para cambiarla.', text: 'Toca donde quieras escribir.', highlight: 'Desliza sobre el texto.', redact: 'Dibuja sobre lo que quieras borrar de verdad.', white: 'Solo cubre; para datos privados usa Censurar.' };
 
   const button = (parent, ic, label, action, cls) => {
@@ -41,7 +43,11 @@ if (isMobile) {
   const sheet = (title, items) => () => {
     const s = $('#mSheet');
     s.innerHTML = `<h4>${title}</h4>`;
-    for (const [ic, label, action] of items) button(s, ic, label, () => { closeSheet(); action(); });
+    for (const item of items) {
+      if (typeof item === 'string') { s.appendChild(Object.assign(document.createElement('h5'), { textContent: item })); continue; }
+      const [ic, label, action] = item;
+      button(s, ic, label, () => { closeSheet(); action(); });
+    }
     body.classList.add('sheet-open');
   };
   $('#mShade').onclick = closeSheet;
@@ -61,16 +67,13 @@ if (isMobile) {
   const bar = $('#mBottom');
   button(bar, 'edit', 'Editar', sheet('Editar', [['edit', 'Editar texto', useTool('edit')], ['text', 'Agregar texto', useTool('text')],
     ['ocr', 'Reconocer texto (OCR)', click('#bOcr')], ['wand', 'Borrador mágico', () => magicEraser()], ['image', 'Insertar imagen', click('#bImg')], ['cover', 'Tapar', useTool('white')], ['lock', 'Censurar', useTool('redact')]]), 'mEdit');
-  button(bar, 'highlight', 'Resaltar', () => (tool === 'highlight' ? setTool('select') : useTool('highlight')()), 'mHigh');
-  button(bar, 'draw', 'Dibujar', sheet('Dibujar', [['draw', 'Lápiz', useTool('pen')], ['line', 'Línea', useTool('line')], ['arrow', 'Flecha', useTool('arrow')], ['rect', 'Rectángulo', useTool('rect')]]), 'mDraw');
+  button(bar, 'draw', 'Marcar', sheet('Marcar', [['highlight', 'Resaltar', useTool('highlight')], ['note', 'Nota adhesiva', () => quick('note')], ['draw', 'Lápiz', useTool('pen')],
+    ['line', 'Línea', useTool('line')], ['arrow', 'Flecha', useTool('arrow')], ['rect', 'Rectángulo', useTool('rect')]]), 'mMark');
   button(bar, 'sign', 'Firmar', sheet('Rellenar y firmar', [['sign', 'Firmas y sellos', click('#bSign')], ['date', 'Poner fecha', () => quick('date')], ['check', 'Marcar con ✓', () => quick('check')],
-    ['cross', 'Marcar con ✗', () => quick('cross')], ['pages', 'Rúbrica en todas las páginas', () => rubric()], ['text', 'Poner iniciales', () => quick('initials')], ['form', 'Llenar formulario', click('#bForm')], ['text', 'Escribir encima', useTool('text')]]), 'mFirm');
+    ['cross', 'Marcar con ✗', () => quick('cross')], ['pages', 'Rúbrica en todas las páginas', () => rubric()], ['text', 'Poner iniciales', () => quick('initials')], ['card', 'Poner mis datos', () => myDataMenu()], ['form', 'Llenar formulario', click('#bForm')], ['text', 'Escribir encima', useTool('text')]]), 'mFirm');
+  button(bar, 'wand', 'Asistente', () => assistant(), 'mAssist');
   button(bar, 'pages', 'Páginas', () => body.classList.toggle('side-open'), 'mPages');
-  button(bar, 'more', 'Más', sheet('Más herramientas', [['wand', 'Asistente: resumir, preguntar, traducir…', () => assistant()], ['join', 'Unir otro PDF o imagen', click('#bAdd')], ['lock', 'Comprimir o poner contraseña', click('#bSaveAs')],
-    ['split', 'Dividir', click('#bSplit')], ['export', 'Exportar a imagen o texto', click('#bExport')], ['scan', 'Mejorar escaneo', click('#bScan')],
-    ['number', 'Numerar páginas', click('#bNums')], ['water', 'Marca de agua', click('#bMark')],
-    ['print', 'Imprimir', () => printDocument()], ['text', 'Cambiar nombre', () => rename()], ['camera', 'Agregar páginas escaneadas', () => scanner.start(true)],
-    ['crop', 'Recortar página', () => cropPage()], ['qr', 'Leer códigos QR', () => readQr()], ['unlock', 'Quitar contraseña', () => removePassword()]]), 'mMore');
+  button(bar, 'more', 'Más', () => moreMenu(), 'mMore');
 
   /* aviso de herramienta activa o de elemento seleccionado */
   const chip = $('#mChip');
@@ -96,7 +99,7 @@ if (isMobile) {
     body.classList.toggle('has-doc', has);
     $('#mTitle').textContent = fileName;
     $('#mUndo').disabled = !undo.length; $('#mRedo').disabled = !redo.length;
-    $('#mHigh').classList.toggle('on', tool === 'highlight');
+    $('#mMark').classList.toggle('on', ['highlight', 'pen', 'line', 'arrow', 'rect'].includes(tool));
     const a = sel === null ? null : pages.flatMap(p => p.anns).find(a => a.id === sel);
     const active = has && (tool !== 'select' || !!a);
     chip.classList.toggle('show', active);
@@ -137,11 +140,12 @@ if (isMobile) {
   // copias dentro de la app (no salen del teléfono)
   const MAX_FILES = 15, MAX_SIZE = 40 * 1048576;
   const database = new Promise((resolve, reject) => {
-    const r = indexedDB.open('editorpdf', 2);
+    const r = indexedDB.open('editorpdf', 3);
     r.onupgradeneeded = () => {
       const names = r.result.objectStoreNames;
       if (!names.contains('recent')) r.result.createObjectStore('recent', { keyPath: 'name' });
       if (!names.contains('draft')) r.result.createObjectStore('draft');
+      if (!names.contains('trash')) r.result.createObjectStore('trash', { keyPath: 'name' });
     };
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
@@ -167,7 +171,7 @@ if (isMobile) {
       const before = await run('readonly', s => s.get(name));
       await run('readwrite', s => s.put({ name, size: blob.size, date: Date.now(), blob, thumb, fav: !!before?.fav, folder: before?.folder ?? inherited ?? null }));
       // favoritos y documentos en carpetas no cuentan para el límite ni se borran solos
-      for (const old of (await all()).filter(i => !i.fav && !i.folder).slice(MAX_FILES)) await run('readwrite', s => s.delete(old.name));
+      for (const old of (await all()).filter(i => !i.fav && !i.folder).slice(MAX_FILES)) await toTrash(old);
       await list();
     } catch (e) { console.warn('recientes', e); }
   }
@@ -198,17 +202,18 @@ if (isMobile) {
     for (const item of await all()) if (item.folder === from) await run('readwrite', s => s.put({ ...item, folder: to }));
     if (docFolder === from) docFolder = to;
   }
-  function chips() {
+  function chips(trashCount = 0) {
     const row = $('#mFolders');
     row.innerHTML = '';
     const chip = (label, action, on) => {
       const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label, onclick: action, className: on ? 'on' : '' });
       row.appendChild(b);
     };
-    chip('Todos', () => { folder = null; list(); }, !folder);
-    for (const name of folders()) chip(name, () => { folder = name; list(); }, folder === name);
-    chip('+ Carpeta', async () => { const name = await newFolder(); if (name) { folder = name; list(); } });
-    if (!folder) return;
+    chip('Todos', () => { folder = null; trashView = false; list(); }, !folder && !trashView);
+    for (const name of folders()) chip(name, () => { folder = name; trashView = false; list(); }, folder === name && !trashView);
+    chip('+ Carpeta', async () => { const name = await newFolder(); if (name) { folder = name; trashView = false; list(); } });
+    if (trashCount || trashView) chip(`Papelera (${trashCount})`, () => { trashView = true; picking = null; list(); }, trashView);
+    if (!folder || trashView) return;
     chip('Renombrar', async () => {
       const name = (await askText('Nuevo nombre de la carpeta', folder, 'text'))?.trim().slice(0, 30);
       if (!name || name === folder || folders().includes(name)) return;
@@ -236,10 +241,11 @@ if (isMobile) {
   }
 
   async function list() {
-    chips();
-    let items = [];
-    try { items = await all(); } catch (e) { console.warn('recientes', e); }
+    let items = [], trashCount = 0;
+    try { items = await all(); trashCount = (await trashItems()).length; } catch (e) { console.warn('recientes', e); }
+    chips(trashCount);
     const q = fold($('#mFilter').value.trim()), box = $('#mList');
+    if (trashView) { $('#mPick')?.remove(); $('#mFab').hidden = true; return showTrash(box); }
     box.innerHTML = `<h2>${folder ? esc(folder) : 'Recientes'}</h2>`;
     const shown = items.filter(i => (!folder || i.folder === folder) && fold(i.name).includes(q)).sort((a, b) => !!b.fav - !!a.fav);
     if (!shown.length) box.insertAdjacentHTML('beforeend', `<p style="color:var(--mut);padding:0 8px">${q ? 'Sin coincidencias.' : folder ? 'Carpeta vacía. Usa el botón de carpeta de un documento para moverlo aquí.' : 'Aquí aparecerán los documentos que abras.'}</p>`);
@@ -267,8 +273,8 @@ if (isMobile) {
       button(row, 'folder', '', e => { e.stopPropagation(); move(item); }).classList.add('move');
       button(row, 'trash', '', async e => {
         e.stopPropagation();
-        if (!confirm(`¿Quitar "${item.name}" de la app? El archivo original no se borra.`)) return;
-        await run('readwrite', s => s.delete(item.name));
+        await toTrash(item);
+        status(`"${item.name}" se movió a la papelera (30 días).`);
         list();
       });
       box.appendChild(row);
@@ -303,6 +309,7 @@ if (isMobile) {
     else if (body.classList.contains('searching')) $('#mSearch').click();
     else if (tool !== 'select' || sel !== null) $('#mDone').click();
     else if (pages.length) leave();
+    else if (trashView) { trashView = false; list(); }
     else if (picking) { picking = null; list(); }
     else return 'exit';
     return 'stay';
@@ -310,7 +317,9 @@ if (isMobile) {
 
   async function share() {
     try {
-      const bytes = await buildPdf(pages), name = fileName + '.pdf';
+      status('Preparando…');
+      const bytes = await lighter(await buildPdf(pages)), name = fileName + '.pdf';
+      if (!bytes) return status('Cancelado.');
       if (window.Android?.share) {
         Android.begin();
         for (let i = 0; i < bytes.length; i += 24576) Android.chunk(btoa(String.fromCharCode.apply(null, bytes.subarray(i, i + 24576))));
@@ -359,8 +368,9 @@ if (isMobile) {
   }
 
   /* ---------- relleno rápido ---------- */
-  let quickKind = null, initials = '';
-  async function quick(kind) {
+  let quickKind = null, initials = '', quickText = '';
+  async function quick(kind, text = '') {
+    quickText = text;
     if (kind === 'initials') {
       let saved = '';
       try { saved = localStorage.getItem('editorpdf.iniciales') ?? ''; } catch {}
@@ -371,18 +381,21 @@ if (isMobile) {
     }
     quickKind = kind;
     setTool('quick');
-    status('Toca cada lugar donde quieras ponerlo y luego pulsa Listo.');
+    if (QUICK_NAMES[kind]) $('#mChip b').textContent = QUICK_NAMES[kind];
+    status(kind === 'note' ? 'Toca donde quieras pegar la nota.' : 'Toca cada lugar donde quieras ponerlo y luego pulsa Listo.');
   }
   window.quickPlace = (p, vp, x, y) => {
     if (tool !== 'quick') return false;
+    if (quickKind === 'note') { placeNote(p, vp, x, y); return true; }
     commit();
     const base = { m: inverse(vp.transform), color: '#10245c' }, k = 7;
     const stroke = pts => p.anns.push({ id: nid(), type: 'pen', width: 2.2, pts, ...base });
     if (quickKind === 'check') stroke([[x - k, y], [x - k * .3, y + k * .7], [x + k, y - k * .8]]);
     else if (quickKind === 'cross') { stroke([[x - k, y - k], [x + k, y + k]]); stroke([[x + k, y - k], [x - k, y + k]]); }
     else {
-      const text = quickKind === 'date' ? new Date().toLocaleDateString('es-MX') : initials;
-      p.anns.push({ id: nid(), type: 'text', text, size: 12, x, y: y - 8, font: quickKind === 'date' ? 'helv' : 'times', italic: quickKind !== 'date', ...base });
+      const text = quickKind === 'date' ? new Date().toLocaleDateString('es-MX') : quickKind === 'data' ? quickText : initials;
+      const plain = quickKind !== 'initials';
+      p.anns.push({ id: nid(), type: 'text', text, size: quickKind === 'data' ? 11 : 12, x, y: y - 8, font: plain ? 'helv' : 'times', italic: !plain, ...base });
     }
     drawAll(); sync(); draft.later();
     $('#bUndo').disabled = false;
@@ -790,8 +803,8 @@ if (isMobile) {
         ['join', 'Nueva carpeta…', async () => { const name = await newFolder(); if (name) put(name); }]])();
     }), 'mMoveMany');
     button(bar, 'trash', 'Quitar', need(1, async docs => {
-      if (!confirm(`¿Quitar ${docs.length} documento(s) de la app? Los archivos originales no se borran.`)) return;
-      for (const d of docs) await run('readwrite', s => s.delete(d.name));
+      for (const d of docs) await toTrash(d);
+      status(`${docs.length} documento(s) en la papelera (30 días).`);
       done();
     }), 'mDropMany');
     $('#mHome').appendChild(bar);
@@ -823,7 +836,7 @@ if (isMobile) {
       status('Preparando respaldo…');
       const items = await all();
       const head = text8.encode(JSON.stringify({
-        folders: folders(), stamps: loadStamps(), initials: setting('editorpdf.iniciales'), theme: setting('editorpdf.tema'),
+        folders: folders(), stamps: loadStamps(), initials: setting('editorpdf.iniciales'), theme: setting('editorpdf.tema'), myData: myData(),
         items: items.map(({ blob, ...i }) => ({ ...i, type: blob.type, length: blob.size })),
       }));
       const size = new Uint8Array(new Uint32Array([head.length]).buffer);
@@ -883,6 +896,7 @@ if (isMobile) {
     if (extra.length) storeStamps([...loadStamps(), ...extra]);
     try {
       if (head.initials) localStorage.setItem('editorpdf.iniciales', head.initials);
+      if (head.myData && typeof head.myData === 'object') saveMyData({ ...Object.fromEntries(MY_FIELDS.map(([k]) => [k, String(head.myData[k] ?? '')]).filter(([, v]) => v)), ...myData() });
       if (['dark', 'light', 'auto'].includes(head.theme)) { localStorage.setItem('editorpdf.tema', head.theme); theme = head.theme; applyTheme(); }
     } catch {}
     await list();
@@ -1579,10 +1593,269 @@ if (isMobile) {
   }
 
   const assistant = sheet('Asistente (en tu teléfono)', [['summary', 'Resumir documento', () => summary()], ['search', 'Preguntar al documento', () => ask()],
-    ['table', 'Sacar datos a tabla', () => dataTable()], ['globe', 'Traducir', () => translateDocument()], ['speaker', 'Leer en voz alta', () => readAloud()], ['wand', 'Borrador mágico', () => magicEraser()]]);
+    ['table', 'Sacar datos a tabla', () => dataTable()], ['globe', 'Traducir', () => translateDocument()], ['speaker', 'Leer en voz alta', () => readAloud()]]);
+
+  /* ---------- nombre automático: tipo, RFC y fecha que aparecen en el documento ---------- */
+  const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const KINDS_OF_DOC = [['Factura', /\bfactura|\bcfdi\b/], ['Estado de cuenta', /estado de cuenta/], ['Recibo', /\brecibo\b/], ['Contrato', /\bcontrato\b/],
+    ['Constancia', /\bconstancia\b/], ['Comprobante', /\bcomprobante\b/], ['Cotizacion', /\bcotizacion\b/], ['Credencial', /\bcredencial|instituto nacional electoral/], ['Carta', /\bcarta\b/]];
+  const isoDate = value => {
+    let m = value.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})$/);
+    if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return +m[2] <= 12 && +m[1] <= 31 ? `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null; }
+    m = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) return value;
+    m = fold(value).match(/^(\d{1,2}) de ([a-z]+)(?: (?:de|del) (\d{4}))?/);
+    if (m && m[3] && MONTHS.includes(m[2])) return `${m[3]}-${String(MONTHS.indexOf(m[2]) + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    return null;
+  };
+  async function suggestName() {
+    const texts = [];
+    for (const p of pages.slice(0, 2)) texts.push(await pageText(p));
+    const all_ = fold(texts.join('\n'));
+    if (!all_.trim()) return null;
+    const rows = findData(texts);
+    const kind = KINDS_OF_DOC.find(([, rule]) => rule.test(all_))?.[0];
+    const rfc = rows.find(r => r.kind === 'RFC')?.value;
+    const date = rows.filter(r => r.kind === 'Fecha').map(r => isoDate(r.value)).find(Boolean);
+    const parts = [kind, rfc, date].filter(Boolean);
+    return parts.length ? parts.join('_') : null;
+  }
+  const generic = name => /^(documento|escaneo .*|credencial .*|documentos unidos|img[-_ ]?\d.*|scan.*|image.*|imagen.*|\d+|untitled|sin titulo)$/i.test(fold(name));
+  async function autoName() {
+    status('Leyendo el documento…');
+    const name = await suggestName();
+    status('Listo.');
+    if (!name) return alert('No encontré tipo de documento, RFC ni fecha para proponer un nombre.\nSi es un escaneo, usa primero Editar → Reconocer texto (OCR).');
+    const chosen = await askText('Nombre sugerido (puedes cambiarlo)', name, 'text');
+    if (!chosen?.trim()) return;
+    fileName = chosen.trim().replace(/[\\/:*?"<>|]/g, '_').replace(/\.pdf$/i, '');
+    sync(); draft.later(true);
+  }
+  // al guardar un documento con nombre genérico, se propone uno
+  $('#mSave').onclick = async () => {
+    if (pages.length && generic(fileName)) {
+      const name = await suggestName().catch(() => null);
+      if (name) {
+        const chosen = await askText('¿Guardar con este nombre?', name, 'text');
+        if (chosen === null) return status('Guardado cancelado.');
+        if (chosen.trim()) { fileName = chosen.trim().replace(/[\\/:*?"<>|]/g, '_').replace(/\.pdf$/i, ''); sync(); }
+      }
+    }
+    $('#bSave').click();
+  };
+
+  /* ---------- mis datos para formularios ---------- */
+  const MY_FIELDS = [['nombre', 'Nombre completo'], ['rfc', 'RFC'], ['curp', 'CURP'], ['domicilio', 'Domicilio'], ['telefono', 'Teléfono'], ['correo', 'Correo']];
+  const myData = () => { try { return JSON.parse(localStorage.getItem('editorpdf.misdatos')) ?? {}; } catch { return {}; } };
+  const saveMyData = data => { try { localStorage.setItem('editorpdf.misdatos', JSON.stringify(data)); } catch { alert('No se pudieron guardar tus datos.'); } };
+  function myDataMenu() {
+    const data = myData(), filled = MY_FIELDS.filter(([k]) => data[k]?.trim());
+    if (!filled.length) {
+      alert('Primero escribe tus datos en Ajustes → Mis datos. Se guardan solo en este teléfono.');
+      return openSettings('setMyData');
+    }
+    sheet('Poner mis datos', [...filled.map(([k, label]) => ['text', `${label}: ${esc(data[k])}`, () => quick('data', data[k].trim())]),
+      ['gear', 'Cambiar mis datos', () => openSettings('setMyData')]])();
+  }
+
+  /* ---------- marca "solo para trámite de…" ---------- */
+  async function procedureMark() {
+    const what = await askText('Solo para trámite de… (ej.: apertura de cuenta en Banco X). Vacío = quitar la marca', '', 'text');
+    if (what === null) return;
+    commit();
+    const text = `SOLO PARA TRÁMITE DE ${what.trim().toUpperCase()} · ${new Date().toLocaleDateString('es-MX')}`;
+    for (const p of pages) {
+      p.anns = p.anns.filter(a => a.role !== 'tramite');
+      if (!what.trim()) continue;
+      const vp = viewport(p, 1), r = -30 * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+      const size = Math.max(9, Math.min(30, vp.width * .8 / (measure(text, 100) / 100))), w = measure(text, size);
+      for (const at of [.22, .5, .78]) {
+        const m = mul(inverse(vp.transform), [c, s, -s, c, vp.width / 2, vp.height * at]);
+        p.anns.push({ id: nid(), role: 'tramite', type: 'text', m, text, size, color: '#c0392b', opacity: .45, font: 'helv', bold: true, x: -w / 2, y: -size / 2 });
+      }
+    }
+    refresh();
+    if (what.trim()) status('Marca puesta. Para que no se pueda quitar, guárdalo con Comprimir.');
+  }
+
+  /* ---------- notas adhesivas ---------- */
+  const wrap = (text, width) => text.split('\n').flatMap(line => {
+    const out = [];
+    let row = '';
+    for (const w of line.split(' ')) { if ((row + ' ' + w).trim().length > width && row) { out.push(row); row = w; } else row = (row + ' ' + w).trim(); }
+    return [...out, row];
+  });
+  async function placeNote(p, vp, x, y) {
+    const b = await dialog('Nota adhesiva', '<p><textarea id="nt" rows="4" style="width:100%" placeholder="Escribe la nota"></textarea></p>', el_ => setTimeout(() => el_.querySelector('#nt').focus(), 50));
+    const text = b?.querySelector('#nt').value.trim();
+    setTool('select');
+    if (!text) return;
+    commit();
+    const size = 10, lines = wrap(text, 34), w = Math.max(...lines.map(l => measure(l, size))) + 12, h = lines.length * size * 1.2 + 10;
+    p.anns.push({ id: nid(), type: 'text', note: true, m: inverse(vp.transform), text: lines.join('\n'), size, color: '#3b3000', font: 'helv',
+      x: x + 6, y: y + 5, bg: { x, y, w, h, color: '#fff3a3' } });
+    drawAll(); sync(); draft.later();
+    status('Nota puesta. Para moverla o borrarla, tócala.');
+  }
+
+  /* ---------- páginas como JPG ---------- */
+  async function pagesAsJpg() {
+    try {
+      const files = [];
+      for (const [n, p] of pages.entries()) {
+        status(`Preparando página ${n + 1} de ${pages.length}…`);
+        const blob = await new Promise(r => renderFull(p, 150 / 72).then(c => c.toBlob(r, 'image/jpeg', .88)));
+        files.push(new File([blob], `${fileName}_pag${n + 1}.jpg`, { type: 'image/jpeg' }));
+      }
+      if (window.Android?.shareAdd || navigator.canShare?.({ files })) { await shareMany(files); status('Elige dónde enviar las imágenes.'); }
+      else await saveMany(files.map(f => ({ name: f.name, type: f.type, make: async () => f })));
+    } catch (e) { if (e.name !== 'AbortError') alert('No se pudieron preparar las imágenes: ' + e.message); }
+  }
+
+  /* ---------- comparar con otro PDF ---------- */
+  const comparePicker = Object.assign(document.createElement('input'), { type: 'file', accept: 'application/pdf', hidden: true });
+  body.appendChild(comparePicker);
+  const linesOf = async list_ => {
+    const out = [];
+    for (const [n, p] of list_.entries()) for (const line of (await pageText(p)).split('\n')) if (line.trim()) out.push({ text: line.replace(/\s+/g, ' ').trim(), page: n + 1 });
+    return out;
+  };
+  // diferencias por renglón (subsecuencia común más larga)
+  function diffLines(a, b) {
+    const n = a.length, m = b.length;
+    if (n * m > 9e6) throw new Error('los documentos son demasiado largos para compararlos completos');
+    const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i].text === b[j].text ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const out = [];
+    let i = 0, j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && a[i].text === b[j].text) { i++; j++; }
+      else if (i < n && (j === m || L[i + 1][j] >= L[i][j + 1])) out.push({ kind: 'del', ...a[i++] });
+      else out.push({ kind: 'add', ...b[j++] });
+    }
+    return out;
+  }
+  // marca las palabras distintas entre dos renglones
+  function wordMarks(before, after) {
+    const a = before.split(' '), b = after.split(' '), same = new Set(a.filter(w => b.includes(w)));
+    return [a.map(w => same.has(w) ? esc(w) : `<del>${esc(w)}</del>`).join(' '), b.map(w => same.has(w) ? esc(w) : `<ins>${esc(w)}</ins>`).join(' ')];
+  }
+  // dos renglones se consideran "el mismo, cambiado" si comparten la mayoría de palabras
+  const similar = (x, y) => { const a = x.split(' '), b = new Set(y.split(' ')); return a.filter(w => b.has(w)).length >= Math.max(a.length, b.size) * .5; };
+  function compare() {
+    comparePicker.value = '';
+    comparePicker.onchange = async () => {
+      const f = comparePicker.files[0];
+      if (!f) return;
+      let id = null;
+      try {
+        status('Comparando…');
+        id = await loadSource(new Uint8Array(await f.arrayBuffer()), f.name);
+        const other = await pagesFrom(id);
+        const mine = await linesOf(pages), theirs = await linesOf(other);
+        if (!mine.length || !theirs.length) return alert('Uno de los dos documentos no tiene texto.\nSi es un escaneo, usa primero Editar → Reconocer texto (OCR).');
+        const changes = diffLines(mine, theirs);
+        status('Listo.');
+        if (!changes.length) return alert(`El texto de los dos documentos es igual.\n(Solo se compara el texto, no imágenes ni firmas.)`);
+        const rows = [];
+        for (let k = 0; k < changes.length; k++) {
+          const c = changes[k], next = changes[k + 1];
+          if (c.kind === 'del' && next?.kind === 'add' && similar(c.text, next.text)) {
+            const [x, y] = wordMarks(c.text, next.text);
+            rows.push(`<blockquote data-page="${c.page}"><small>Cambió (pág. ${c.page} → ${next.page})</small><br>${x}<br>${y}</blockquote>`); k++;
+          } else rows.push(`<blockquote data-page="${c.kind === 'del' ? c.page : ''}" class="${c.kind}"><small>${c.kind === 'del' ? `Quitado (pág. ${c.page})` : `Agregado en el otro (pág. ${c.page})`}</small><br>${esc(c.text)}</blockquote>`);
+        }
+        const text = changes.map(c => `${c.kind === 'del' ? '- ' : '+ '}(pág. ${c.page}) ${c.text}`).join('\r\n');
+        await result(`Diferencias con ${f.name} (${rows.length})`, `<p style="color:var(--mut)">Este documento → ${esc(f.name)}. Solo se compara el texto.</p><div class="out cmp">${rows.slice(0, 400).join('')}</div>`,
+          text, [fileName + '_diferencias.txt', 'text/plain'],
+          el_ => el_.querySelectorAll('[data-page]').forEach(q => { if (q.dataset.page) q.onclick = () => { $('#dlg').close('cancel'); goTo(+q.dataset.page); }; }));
+      } catch (e) { console.error(e); alert('No se pudo comparar: ' + e.message); }
+      finally { if (id) { sources.get(id)?.doc.loadingTask?.destroy(); sources.delete(id); } }
+    };
+    status('Elige el otro PDF.');
+    comparePicker.click();
+  }
+
+  /* ---------- compartir: ofrece mandarlo más ligero ---------- */
+  async function lighter(bytes) {
+    if (bytes.length <= 3e6) return bytes;
+    const option = (value, label, on) => `<p><label><input type="radio" name="sz" value="${value}" ${on ? 'checked' : ''}> ${label}</label></p>`;
+    const b = await dialog('Compartir', `<p>El documento pesa ${sizeText(bytes.length)}.</p>
+      ${option(0, 'Tal cual', true)}${option(2e6, 'Ligero, para WhatsApp (máx. 2 MB)')}${bytes.length > 10e6 ? option(10e6, 'Para correo (máx. 10 MB)') : ''}
+      <p style="color:var(--mut)">Al aligerarlo, las páginas quedan como imagen.</p>`);
+    if (!b) return null;
+    const max = +b.querySelector('[name=sz]:checked').value;
+    if (!max) return bytes;
+    status('Aligerando…');
+    const fitted = await fitSize(pages, max);
+    if (!fitted.fits) alert(`No se pudo bajar a ${max / 1e6} MB; se manda lo más ligero posible (${sizeText(fitted.bytes.length)}).`);
+    return fitted.bytes;
+  }
+
+  /* ---------- herramientas usadas hace poco ---------- */
+  const USED = 'editorpdf.usadas';
+  const used = () => { try { return JSON.parse(localStorage.getItem(USED)) ?? []; } catch { return []; } };
+  const remember = label => { try { localStorage.setItem(USED, JSON.stringify([label, ...used().filter(l => l !== label)].slice(0, 3))); } catch {} };
+  function moreMenu() {
+    const groups = [
+      ['Documento', [['join', 'Unir otro PDF o imagen', click('#bAdd')], ['camera', 'Agregar páginas escaneadas', () => scanner.start(true)], ['split', 'Dividir', click('#bSplit')],
+        ['crop', 'Recortar página', () => cropPage()], ['number', 'Numerar páginas', click('#bNums')], ['text', 'Cambiar nombre', () => rename()], ['wand', 'Nombre automático', () => autoName()]]],
+      ['Convertir y enviar', [['export', 'Comprimir', () => saveOptions('compress')], ['image', 'Páginas como JPG', () => pagesAsJpg()],
+        ['export', 'Exportar a imagen, texto o Word', click('#bExport')], ['print', 'Imprimir', () => printDocument()]]],
+      ['Seguridad', [['lock', 'Poner contraseña', () => saveOptions('password')], ['unlock', 'Quitar contraseña', () => removePassword()],
+        ['water', 'Marca "Solo para trámite de…"', () => procedureMark()], ['water', 'Marca de agua', click('#bMark')]]],
+      ['Herramientas', [['scan', 'Mejorar escaneo', click('#bScan')], ['qr', 'Leer códigos QR', () => readQr()], ['table', 'Comparar con otro PDF', () => compare()]]],
+    ];
+    const items = groups.flatMap(([, list_]) => list_).map(([ic, label, action]) => [ic, label, () => { remember(label); action(); }]);
+    const recent = used().map(l => items.find(i => i[1] === l)).filter(Boolean);
+    const withTitles = [];
+    if (recent.length) withTitles.push('Usadas hace poco', ...recent);
+    let n = 0;
+    for (const [title, list_] of groups) { withTitles.push(title, ...items.slice(n, n + list_.length)); n += list_.length; }
+    sheet('Más herramientas', withTitles)();
+  }
+
+  /* ---------- papelera: lo que se quita de la app se guarda 30 días ---------- */
+  const TRASH_DAYS = 30, TRASH_MAX = 20;
+  let trashView = false;
+  async function toTrash(item) {
+    await run('readwrite', s => s.put({ ...item, deleted: Date.now() }), 'trash');
+    await run('readwrite', s => s.delete(item.name));
+  }
+  async function trashItems() {
+    let items = (await run('readonly', s => s.getAll(), 'trash')).sort((a, b) => b.deleted - a.deleted);
+    const old = items.filter((i, n) => n >= TRASH_MAX || Date.now() - i.deleted > TRASH_DAYS * 864e5);
+    for (const i of old) await run('readwrite', s => s.delete(i.name), 'trash');
+    return items.filter(i => !old.includes(i));
+  }
+  async function showTrash(box) {
+    const items = await trashItems();
+    box.innerHTML = `<h2>Papelera</h2><p style="color:var(--mut);padding:0 8px">Se borran solos a los ${TRASH_DAYS} días. Los archivos originales nunca se borran.</p>`;
+    if (items.length) box.querySelector('h2').appendChild(Object.assign(document.createElement('button'), { type: 'button', id: 'mEmptyTrash', textContent: 'Vaciar',
+      onclick: async () => { if (!confirm(`¿Borrar para siempre ${items.length} documento(s) de la papelera?`)) return; await run('readwrite', s => s.clear(), 'trash'); trashView = false; list(); } }));
+    else box.insertAdjacentHTML('beforeend', '<p style="padding:0 8px">La papelera está vacía.</p>');
+    for (const item of items) {
+      const row = document.createElement('div');
+      row.className = 'doc';
+      const until = new Date(item.deleted + TRASH_DAYS * 864e5).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+      row.innerHTML = `${item.thumb ? `<img alt="" src="${esc(item.thumb)}">` : '<span class="ph"></span>'}<div><b>${esc(item.name)}</b><small>Se borra el ${until} · ${sizeText(item.size)}</small></div>`;
+      button(row, 'undo', '', async () => {
+        if (await run('readonly', s => s.get(item.name)) && !confirm(`Ya hay un "${item.name}" en la app. ¿Reemplazarlo?`)) return;
+        const { deleted, ...back } = item;
+        await run('readwrite', s => s.put(back));
+        await run('readwrite', s => s.delete(item.name), 'trash');
+        status('Restaurado: ' + item.name); list();
+      }).classList.add('restore');
+      button(row, 'trash', '', async () => {
+        if (!confirm(`¿Borrar "${item.name}" para siempre?`)) return;
+        await run('readwrite', s => s.delete(item.name), 'trash'); list();
+      });
+      box.appendChild(row);
+    }
+  }
 
   /* ---------- pantalla de ajustes ---------- */
-  function openSettings() {
+  function openSettings(focus) {
     $('#mSet')?.remove();
     const screen = Object.assign(document.createElement('div'), { id: 'mSet' });
     const option = (name, value, label, chosen) => `<button type="button" data-${name}="${value}" class="${chosen ? 'on' : ''}">${label}</button>`;
@@ -1593,10 +1866,12 @@ if (isMobile) {
       ${lockable ? `<h3>Seguridad</h3><button type="button" class="line" id="setLock">${locked ? 'Quitar bloqueo con huella' : 'Bloquear con huella o PIN'}<small>${locked ? 'Activado' : 'Desactivado'}</small></button>` : ''}
       <h3>Escáner: filtro inicial</h3><div class="opts">${Object.entries(FILTERS).map(([k, v]) => option('filter', k, v, filter === k)).join('')}</div>
       <h3>Firmas</h3><label class="line">Mis iniciales<input id="setInitials" maxlength="12" value="${esc(setting('editorpdf.iniciales') ?? '')}"></label>
-      <button type="button" class="line" id="setSign">Agregar firma desde una foto</button>
+      <h3 id="setMyData">Mis datos (solo en este teléfono)</h3>${MY_FIELDS.map(([k, label]) => `<label class="line">${label}<input data-my="${k}" value="${esc(myData()[k] ?? '')}" maxlength="160"></label>`).join('')}
+      <h3>Firmas y sellos</h3><button type="button" class="line" id="setSign">Agregar firma desde una foto</button>
       <button type="button" class="line" id="setStamps">Borrar firmas y sellos guardados<small>${count} guardado(s)</small></button>
       <h3>Documentos</h3><button type="button" class="line" id="setBackup">Respaldar mis documentos y firmas</button>
       <button type="button" class="line" id="setRestore">Restaurar un respaldo</button>
+      <button type="button" class="line" id="setTrash">Papelera<small>Documentos quitados en los últimos 30 días</small></button>
       <button type="button" class="line" id="setClear">Vaciar recientes<small>Conserva favoritos y carpetas</small></button>
       ${window.Android?.deleteLanguages ? '<h3>Traducción</h3><button type="button" class="line" id="setLangs">Borrar idiomas descargados<small>Libera espacio</small></button>' : ''}
       <h3>Acerca de</h3><button type="button" class="line" id="setUpdate">Buscar actualización<small>Versión ${VERSION}</small></button></div>`;
@@ -1607,13 +1882,16 @@ if (isMobile) {
     screen.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { try { localStorage.setItem('editorpdf.filtro', b.dataset.filter); } catch {} openSettings(); });
     if (lockable) q('#setLock').onclick = () => Android.setLock(!Android.lockEnabled());
     q('#setInitials').onchange = e => { try { localStorage.setItem('editorpdf.iniciales', e.target.value.trim()); } catch {} };
+    screen.querySelectorAll('[data-my]').forEach(i => i.onchange = () => saveMyData({ ...myData(), [i.dataset.my]: i.value.trim() }));
+    q('#setTrash').onclick = () => { close(); leave(); trashView = true; list(); };
+    if (focus) setTimeout(() => q('#' + focus)?.scrollIntoView(), 50);
     q('#setSign').onclick = () => { close(); signatureMenu(); };
     q('#setStamps').onclick = () => { if (loadStamps().length && confirm('¿Borrar todas las firmas y sellos guardados?')) { storeStamps([]); openSettings(); } };
     q('#setBackup').onclick = () => { close(); backup(); };
     q('#setRestore').onclick = () => { close(); restorePicker.click(); };
     q('#setClear').onclick = async () => {
-      if (!confirm('¿Quitar de la app los documentos recientes? Los favoritos y los que están en carpetas se quedan. Los archivos originales no se borran.')) return;
-      for (const item of await all()) if (!item.fav && !item.folder) await run('readwrite', s => s.delete(item.name));
+      if (!confirm('¿Mover a la papelera los documentos recientes? Los favoritos y los que están en carpetas se quedan. Puedes recuperarlos durante 30 días.')) return;
+      for (const item of await all()) if (!item.fav && !item.folder) await toTrash(item);
       close(); list(); status('Recientes vaciados.');
     };
     if (q('#setLangs')) q('#setLangs').onclick = () => { Android.deleteLanguages(); status('Borrando idiomas descargados…'); };

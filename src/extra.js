@@ -197,17 +197,24 @@ async function stampsDialog() {
 $('#bSign').onclick = () => pages.length && stampsDialog().catch(e => alert(e.message));
 
 /* ---------- guardar con opciones ---------- */
-async function saveOptions() {
-  const b = await dialog('Guardar con opciones', `
+async function saveOptions(mode) {
+  const only = typeof mode === 'string' ? mode : '';
+  const b = await dialog(only === 'compress' ? 'Comprimir' : only === 'password' ? 'Poner contraseña' : 'Guardar con opciones', `<div ${only === 'password' ? 'hidden' : ''}>
     <p><label>Comprimir <select id="oc"><option value="">No</option><option value="150,.75">Ligero (se ve muy bien)</option><option value="110,.6">Medio</option><option value="85,.5">Fuerte (para correo)</option><option value="max">Hasta un peso exacto…</option></select></label></p>
     <p id="omax" hidden><label>Que pese como máximo <input type="number" id="mb" min="0.1" step="0.1" value="2" inputmode="decimal" style="width:6em"> MB</label></p>
-    <p style="color:var(--mut);max-width:420px">Al comprimir, cada página se guarda como imagen; se conserva la búsqueda de texto horizontal.</p>
+    <p style="color:var(--mut);max-width:420px">Al comprimir, cada página se guarda como imagen; se conserva la búsqueda de texto horizontal.</p></div><div ${only === 'compress' ? 'hidden' : ''}>
     <p><label>Contraseña <input type="password" id="pw1" autocomplete="new-password"></label></p>
     <p><label>Repetir <input type="password" id="pw2" autocomplete="new-password"></label></p>
-    <p style="color:var(--mut)">Déjala vacía para no proteger. Si la olvidas no se puede recuperar.</p>`,
-    el_ => el_.querySelector('#oc').onchange = e => el_.querySelector('#omax').hidden = e.target.value !== 'max');
+    <p style="color:var(--mut)">Déjala vacía para no proteger. Si la olvidas no se puede recuperar.</p></div>`,
+    el_ => {
+      el_.querySelector('#oc').onchange = e => el_.querySelector('#omax').hidden = e.target.value !== 'max';
+      if (only === 'compress') el_.querySelector('#oc option[value=""]').remove();
+      if (only === 'password') el_.querySelector('#oc').value = '';
+    });
   if (!b) return;
   const level = b.querySelector('#oc').value, password = b.querySelector('#pw1').value;
+  if (only === 'compress' && !level) return alert('Elige cuánto comprimir.');
+  if (only === 'password' && !password) return alert('Escribe la contraseña.');
   if (password !== b.querySelector('#pw2').value) return alert('Las contraseñas no coinciden. No se guardó.');
   const [dpi, q] = level.split(',').map(Number);
   const max = level === 'max' ? Math.floor(parseFloat(b.querySelector('#mb').value) * 1e6) : 0;
