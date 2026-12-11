@@ -484,6 +484,36 @@ with sync_playwright() as p:
     pg.evaluate('window.goBack()'); pg.wait_for_timeout(500)
     if pg.locator('#mList .doc').count() != before: errors.append('no se restauró de la papelera')
     # ---- v1.10: firmas ----
+    import math, random
+    from PIL import Image, ImageDraw
+    from reportlab.lib.utils import ImageReader
+    random.seed(3)
+    def signature(w=420, h=130, color=(20, 40, 160)):
+        im = Image.new('RGBA', (w, h), (255, 255, 255, 0)); d = ImageDraw.Draw(im)
+        pts = []
+        for i in range(400):
+            t = i / 399
+            x = 15 + t * (w - 40) + 18 * math.sin(t * 40)
+            y = h / 2 + 30 * math.sin(t * 23 + 1) * (1 - t * .5) + 10 * math.cos(t * 61)
+            pts.append((x, y))
+        d.line(pts, fill=color + (255,), width=4, joint='curve')
+        d.line([(30, h - 20), (w - 30, h - 35)], fill=color + (255,), width=3)
+        return im
+    c = rl.Canvas(str(OUT/'firmas.pdf'), pagesize=(612, 792))
+    c.setFont('Helvetica', 12)
+    for i, t in enumerate(['CONTRATO DE PRESTACION DE SERVICIOS', 'Las partes acuerdan lo siguiente en la ciudad de Hermosillo.', 'El cliente pagara la cantidad pactada cada mes.']):
+        c.drawString(60, 720 - i * 24, t)
+    c.line(70, 300, 270, 300); c.drawString(110, 285, 'Firma del cliente')
+    c.line(340, 300, 540, 300); c.drawString(390, 285, 'Firma del aval')
+    sig = signature(); sig.save(str(OUT/'sig.png'))
+    c.drawImage(ImageReader(sig), 80, 302, width=180, height=56, mask='auto')
+    c.save()
+    # una hoja escaneada (solo imagen) con firma negra
+    page = Image.new('RGB', (1275, 1650), (245, 243, 238)); d = ImageDraw.Draw(page)
+    for i in range(12): d.rectangle((120, 150 + i * 45, 120 + random.randint(600, 1000), 150 + i * 45 + 14), fill=(40, 40, 40))
+    s2 = signature(color=(15, 15, 15)); page.paste(s2, (700, 1150), s2)
+    d.line((680, 1280, 1100, 1280), fill=(30, 30, 30), width=3)
+    page.save(str(OUT/'escaneo_firma.pdf'), resolution=150)
     fresh()
     if 'by Andres HV' not in pg.inner_text('#mLogo'): errors.append('falta el logo')
     pg.screenshot(path=str(OUT/'q0.png'))
