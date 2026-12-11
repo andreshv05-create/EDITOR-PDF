@@ -670,14 +670,21 @@ function findSignatures(canvas, s, words) {
     if (cursive >= .35 || ((box.blue || context) && cursive >= .2)) found.push(box);
   }
   // espacios para firmar sin firma: una etiqueta "Firma" con una raya cerca y nada escrito encima
-  const empty = [];
+  const empty = [], seen = new Set();
   for (const t of labels) {
-    const zone = { x: t.x - 60, y: t.y - t.size - 80, w: t.w + 280, h: t.size + 100 };
-    const inZone = b => b.x < zone.x + zone.w && b.x + b.w > zone.x && b.y < zone.y + zone.h && b.y + (b.h ?? 0) > zone.y;
-    const rule = rules.find(r => inZone({ ...r, h: 1 })) ?? (/_{4,}/.test(t.str) ? { x: t.x, y: t.y, w: t.w } : null);
-    if (!rule || found.some(inZone)) continue;
-    if (empty.some(e => Math.abs(e.x - rule.x) < 20 && Math.abs(e.y - rule.y) < 20)) continue;
-    empty.push({ x: rule.x, y: rule.y - 40, w: Math.max(rule.w, 80), h: 44, label: t.str.slice(0, 60) });
+    const cx = t.x + t.w / 2;
+    // la raya de esa etiqueta: encima o debajo de ella, o a su derecha en el mismo renglón ("Firma: ____")
+    const near_ = rules.filter(r => (r.x - 25 <= cx && cx <= r.x + r.w + 25 && r.y > t.y - t.size - 60 && r.y < t.y + 30)
+      || (Math.abs(r.y - t.y) < 10 && r.x > t.x && r.x < t.x + t.w + 60));
+    let rule = near_.sort((a, b) => Math.abs(a.y - t.y + t.size) - Math.abs(b.y - t.y + t.size))[0];
+    if (!rule && /_{4,}/.test(t.str)) rule = { x: t.x, y: t.y, w: t.w };
+    if (!rule) continue;
+    const key = Math.round(rule.x) + ',' + Math.round(rule.y);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const area = { x: rule.x - 10, y: rule.y - 90, w: rule.w + 20, h: 100 };
+    if (found.some(b => b.x < area.x + area.w && b.x + b.w > area.x && b.y < area.y + area.h && b.y + b.h > area.y)) continue;
+    empty.push({ x: rule.x, y: rule.y - 40, w: Math.max(rule.w, 80), h: 44, label: (t.line ?? t.str).slice(0, 60) });
   }
   return { found, empty };
 }
@@ -687,7 +694,7 @@ async function checkSignatures(p) {
   const words = [];
   for (const it of await textItems(p)) {
     if (it.sig) continue;
-    if (it.words?.length) for (const w of it.words) words.push({ x: w.x, y: it.y, w: w.w, size: it.size, str: it.str, sure: (w.c ?? 100) >= 70 && /[\p{L}\d]{2,}/u.test(w.str) });
+    if (it.words?.length) for (const w of it.words) words.push({ x: w.x, y: it.y, w: w.w, size: it.size, str: w.str, line: it.str, sure: (w.c ?? 100) >= 70 && /[\p{L}\d]{2,}/u.test(w.str) });
     else words.push({ x: it.x, y: it.y, w: it.w, size: it.size, str: it.str, sure: true });
   }
   const r = findSignatures(canvas, s, words);

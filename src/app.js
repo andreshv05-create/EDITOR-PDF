@@ -442,7 +442,7 @@ async function runOcr() {
       const { data } = await worker.recognize(canvas);
       const lines = ocrLines(data, s);
       // firmas a mano: se marcan y se agrega la palabra FIRMA, así se pueden buscar
-      const words = lines.flatMap(l => l.words.length ? l.words.map(w => ({ x: w.x, y: l.y, w: w.w, size: l.size, str: l.str, sure: w.c >= 70 && /[\p{L}\d]{2,}/u.test(w.str) })) : [{ ...l, sure: true }]);
+      const words = lines.flatMap(l => l.words.length ? l.words.map(w => ({ x: w.x, y: l.y, w: w.w, size: l.size, str: w.str, line: l.str, sure: w.c >= 70 && /[\p{L}\d]{2,}/u.test(w.str) })) : [{ ...l, sure: true }]);
       const sig = findSignatures(canvas, s, words);
       for (const b of sig.found) lines.push({ str: 'FIRMA', x: b.x, y: b.y + b.h * .8, w: b.w, size: b.h * .8, words: [], sig: true });
       signed += sig.found.length; unsigned += sig.empty.length;
