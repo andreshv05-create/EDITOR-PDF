@@ -223,6 +223,7 @@ function drawOverlay(pageEl) {
   }
   $('#bDel').disabled = sel === null;
   drawThumb(p);
+  drawSigs(p, svg);
   drawFound(p, svg);
   window.onChange?.();
 }
@@ -360,6 +361,7 @@ async function showTextHits() {
     const done = p.anns.filter(a => a.bg).map(a => ({ a, inv: inverse(mul(vt, a.m)) }));
     for (const it of await textItems(p)) {
       if (tool !== 'edit' || !svg.isConnected) return;
+      if (it.sig) continue;
       if (done.some(({ a, inv }) => { const [x, y] = apply(inv, it.x + it.w / 2, it.y - it.size * .3);
         return x > a.bg.x && x < a.bg.x + a.bg.w && y > a.bg.y && y < a.bg.y + a.bg.h; })) continue;
       found++;
@@ -402,7 +404,7 @@ function ocrLines(data, s) {
     const size = (b.y1 - b.y0) / s / (below ? .94 : .73);
     const base = b.y1 / s - (below ? size * .21 : 0);
     return { str, x: b.x0 / s, y: base, w: (b.x1 - b.x0) / s, size,
-      words: (l.words ?? []).map(w => ({ str: w.text, x: w.bbox.x0 / s, w: (w.bbox.x1 - w.bbox.x0) / s })) };
+      words: (l.words ?? []).map(w => ({ str: w.text, x: w.bbox.x0 / s, w: (w.bbox.x1 - w.bbox.x0) / s, c: Math.round(w.confidence ?? 100) })) };
   });
 }
 async function runOcr() {
@@ -423,6 +425,7 @@ async function runOcr() {
     }
     status('Preparando OCR…');
     const worker = await getWorker(lang), results = new Map();
+    let signed = 0, unsigned = 0;
     const s = 300 / 72;
     for (const [n, p] of targets.entries()) {
       ocrLabel = `Leyendo página ${n + 1} de ${targets.length}…`; status(ocrLabel);
@@ -437,13 +440,27 @@ async function runOcr() {
         black.beginPath(); q.forEach((v, i) => i ? black.lineTo(...v) : black.moveTo(...v)); black.fill();
       }
       const { data } = await worker.recognize(canvas);
-      results.set(p.id, { rot: totalRot(p), m: inverse(viewport(p, 1).transform), lines: ocrLines(data, s) });
+      const lines = ocrLines(data, s);
+      // firmas a mano: se marcan y se agrega la palabra FIRMA, así se pueden buscar
+      const words = lines.flatMap(l => l.words.length ? l.words.map(w => ({ x: w.x, y: l.y, w: w.w, size: l.size, str: l.str, sure: w.c >= 70 && /[\p{L}\d]{2,}/u.test(w.str) })) : [{ ...l, sure: true }]);
+      const sig = findSignatures(canvas, s, words);
+      for (const b of sig.found) lines.push({ str: 'FIRMA', x: b.x, y: b.y + b.h * .8, w: b.w, size: b.h * .8, words: [], sig: true });
+      signed += sig.found.length; unsigned += sig.empty.length;
+      results.set(p.id, { rot: totalRot(p), m: inverse(viewport(p, 1).transform), lines, sigs: sig });
     }
     commit();
     let total = 0;
-    for (const [id, r] of results) { const p = page(id); if (p && r.lines.length) { p.ocr = r; total += r.lines.length; } }
+    for (const [id, r] of results) {
+      const p = page(id);
+      if (!p) continue;
+      p.sigs = { rot: totalRot(p), view: p.view.join(), ...r.sigs };
+      delete r.sigs;
+      if (r.lines.length) { p.ocr = r; total += r.lines.length - r.lines.filter(l => l.sig).length; }
+    }
     refresh();
-    if (total) { setTool('edit'); status(`OCR listo: ${total} líneas. Haz clic en una para corregirla.`); }
+    const signs = signed || unsigned ? ` Firmas: ${signed} encontrada(s)${unsigned ? `, ${unsigned} espacio(s) posiblemente sin firmar` : ''}.` : '';
+    if (total) { setTool('edit'); status(`OCR listo: ${total} líneas.${signs} Haz clic en una línea para corregirla.`); }
+    else if (signed) status('OCR terminado: no hay texto.' + signs);
     else status('OCR terminado: no se encontró texto.');
   } catch (e) {
     console.error(e); alert('No se pudo hacer el OCR: ' + (e.message || e)); status('OCR cancelado.');

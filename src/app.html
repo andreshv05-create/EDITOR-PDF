@@ -104,6 +104,15 @@ body.mobile #mSheet button{display:flex;align-items:center;gap:14px;width:100%;t
 body.mobile:not(.has-doc) #mHome{display:flex;flex-direction:column;flex:1;min-height:0}
 #mHome header{padding:18px 16px 10px;background:var(--panel)}
 #mHome h1{margin:0 0 12px;font-size:22px}
+#mLogo{display:flex;align-items:center;gap:10px}
+#mLogo .mark{display:grid;place-items:center;width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,#e8590c,#c92a2a);color:#fff;font-size:12px;font-weight:800;letter-spacing:.5px;box-shadow:0 2px 8px #c92a2a55}
+#mLogo b{display:block;font-size:21px;line-height:1.1}
+#mLogo small{display:block;font-size:12px;font-weight:600;font-style:italic;color:var(--mut);letter-spacing:.3px}
+#mLogo small::first-letter{text-transform:none}
+svg rect.sig{fill:#2fb34a14;stroke:#2fb34a;stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}
+svg rect.nosig{fill:#f08c0014;stroke:#f08c00;stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}
+svg text.sig{fill:#2fb34a;font-family:sans-serif;font-weight:700;pointer-events:none}
+svg text.nosig{fill:#f08c00;font-family:sans-serif;font-weight:700;pointer-events:none}
 #mActions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 12px 4px}
 body.mobile #mActions button{display:flex;flex-direction:column;align-items:center;gap:8px;background:#1f2126;padding:14px 4px;font-size:12px}
 #mActions .ic{color:var(--acc)}
@@ -241,7 +250,7 @@ body.mobile #mFab{position:fixed;right:18px;bottom:22px;background:var(--acc);co
   </aside>
   <section id="view">
     <div id="empty">
-      <h2>Editor PDF</h2>
+      <h2>Editor PDF <small style="font-size:13px;color:var(--mut);font-style:italic">by Andres HV</small></h2>
       <p>Arrastra aquí un PDF o imágenes, o usa <b>Abrir</b>.</p>
       <p style="color:var(--mut)">Tus archivos no salen de tu equipo y todo funciona sin internet.</p>
     </div>

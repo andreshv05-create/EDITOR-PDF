@@ -9,6 +9,11 @@ im = Image.new('RGB', (1700, 2200), 'white'); d = ImageDraw.Draw(im)
 font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 52)
 for i, t in enumerate(['Factura número 4521', 'Total a pagar: 1200 pesos', 'Gracias por su preferencia']):
     d.text((180, 250 + i*130), t, font=font, fill='black')
+d.text((260, 1640), 'Firma del cliente', font=font, fill='black'); d.line((200, 1620, 760, 1620), fill='black', width=4)
+d.text((1000, 1640), 'Firma del aval', font=font, fill='black'); d.line((940, 1620, 1500, 1620), fill='black', width=4)
+import math
+pts = [(230 + t * 500 + 25 * math.sin(t * 40), 1500 + 50 * math.sin(t * 23 + 1) + 15 * math.cos(t * 61)) for t in [i / 399 for i in range(400)]]
+d.line(pts, fill=(20, 40, 160), width=6, joint='curve')
 im.save(OUT/'scan.png')
 
 # sitio como el que publica GitHub Pages
@@ -28,6 +33,11 @@ def ocr(page, lang):
     count = page.inner_text('#findCount')
     print(lang, 'líneas encontradas, búsqueda:', count)
     if count != '1/1': problems.append(f'OCR {lang}: {count}')
+    # la firma a mano queda marcada y se puede buscar; el espacio del aval queda como pendiente
+    page.fill('#find', 'firma'); page.press('#find', 'Enter'); page.wait_for_timeout(1000)
+    sigs, empty = page.locator('.page svg rect.sig').count(), page.locator('.page svg rect.nosig').count()
+    print(lang, 'firmas:', sigs, 'sin firmar:', empty, 'búsqueda "firma":', page.inner_text('#findCount'), '|', page.inner_text('#status'))
+    if sigs != 1 or empty != 1: problems.append(f'firmas con OCR {lang}: {sigs} / {empty}')
 
 with sync_playwright() as p:
     browser = p.chromium.launch()

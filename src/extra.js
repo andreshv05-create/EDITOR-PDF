@@ -578,3 +578,147 @@ $('#view').addEventListener('touchend', () => {
   const before = scale; zoom(scale * k); view.scrollTop = top * scale / before;
 });
 console.log('EditorPDF listo');
+
+/* ---------- firmas a mano: el OCR no las lee como texto, así que se buscan por su forma ---------- */
+const SIGN_WORDS = /firma|firmado|signature|sign here|acepto|recib[ií]|vo\.? ?bo|autoriz/i;
+// canvas: la página dibujada a escala s; words: [{x, y, w, size, str, sure}] en puntos de la página
+function findSignatures(canvas, s, words) {
+  const k = 100 / 72 / s, W = Math.max(1, Math.round(canvas.width * k)), H = Math.max(1, Math.round(canvas.height * k)), D = 100 / 72;
+  const small = document.createElement('canvas');
+  small.width = W; small.height = H;
+  const sx = small.getContext('2d');
+  sx.drawImage(canvas, 0, 0, W, H);
+  const px = sx.getImageData(0, 0, W, H).data, N = W * H;
+  // papel: el gris claro más común; tinta: lo bastante oscuro o de color (azul)
+  const lum = new Uint8Array(N), hist = new Uint32Array(256);
+  for (let i = 0; i < N; i++) { lum[i] = px[i * 4] * .3 + px[i * 4 + 1] * .59 + px[i * 4 + 2] * .11; hist[lum[i]]++; }
+  let acc = 0, paper = 255;
+  for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > N * .3) { paper = v; break; } }
+  const ink = new Uint8Array(N), blue = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+    blue[i] = b - r > 35 && b - g > 10 && lum[i] < paper * .85 ? 1 : 0;
+    ink[i] = lum[i] < paper * .62 || blue[i] ? 1 : 0;
+  }
+  // se quita el texto impreso que sí se leyó
+  for (const t of words) {
+    if (!t.sure) continue;
+    const x0 = Math.max(0, Math.floor(t.x * D) - 1), x1 = Math.min(W, Math.ceil((t.x + t.w) * D) + 1);
+    const y0 = Math.max(0, Math.floor((t.y - t.size * .95) * D) - 1), y1 = Math.min(H, Math.ceil((t.y + t.size * .3) * D) + 1);
+    for (let y = y0; y < y1; y++) ink.fill(0, y * W + x0, y * W + x1);
+  }
+  // rayas largas (líneas para firmar, tablas): se guardan aparte y se quitan
+  const rules = [], minRun = Math.round(.8 * 100);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W;) {
+    if (!ink[y * W + x]) { x++; continue; }
+    let e = x;
+    while (e < W && (ink[y * W + e] || (e + 1 < W && ink[y * W + e + 1]))) e++;
+    if (e - x >= minRun) {
+      let thin = 0;
+      for (let q = x; q < e; q++) if (!(y > 2 && ink[(y - 3) * W + q]) || !(y < H - 3 && ink[(y + 3) * W + q])) thin++;
+      if (thin > (e - x) * .8) { rules.push({ x: x / D, y: y / D, w: (e - x) / D }); for (let q = x; q < e; q++) ink[y * W + q] = 0; }
+    }
+    x = e + 1;
+  }
+  for (let x = 0; x < W; x++) for (let y = 0; y < H;) {
+    if (!ink[y * W + x]) { y++; continue; }
+    let e = y;
+    while (e < H && ink[e * W + x]) e++;
+    if (e - y >= minRun) for (let q = y; q < e; q++) ink[q * W + x] = 0;
+    y = e + 1;
+  }
+  // trazos sueltos y grupos (trazos cercanos juntos)
+  const label = (mask, near) => {
+    const id = new Int32Array(N).fill(-1), boxes = [], stack = [];
+    for (let i = 0; i < N; i++) {
+      if (!mask[i] || id[i] >= 0) continue;
+      const b = { x0: W, y0: H, x1: 0, y1: 0, n: 0, blue: 0, n0: i };
+      id[i] = boxes.length; stack.push(i);
+      while (stack.length) {
+        const j = stack.pop(), x = j % W, y = (j / W) | 0;
+        b.n++; b.blue += blue[j];
+        if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y;
+        for (let dy = -near; dy <= near; dy++) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= H) continue;
+          for (let dx = -near; dx <= near; dx++) {
+            const xx = x + dx;
+            if (xx < 0 || xx >= W) continue;
+            const q = yy * W + xx;
+            if (mask[q] && id[q] < 0) { id[q] = boxes.length; stack.push(q); }
+          }
+        }
+      }
+      boxes.push(b);
+    }
+    return { id, boxes };
+  };
+  const strokes = label(ink, 1), groups = label(ink, 6);
+  for (const g of groups.boxes) { g.parts = 0; g.longest = 0; }
+  for (const st of strokes.boxes) {
+    const g = groups.boxes[groups.id[st.n0]];
+    g.parts++; g.longest = Math.max(g.longest, st.x1 - st.x0 + 1);
+  }
+  const near = (b, list_, gap) => list_.some(t => t.x < b.x + b.w + gap && t.x + t.w > b.x - gap && t.y > b.y - gap && t.y - t.size < b.y + b.h + gap);
+  const labels = words.filter(t => SIGN_WORDS.test(t.str));
+  const found = [];
+  for (const g of groups.boxes) {
+    const w = g.x1 - g.x0 + 1, h = g.y1 - g.y0 + 1, density = g.n / (w * h);
+    if (w < 45 || h < 12 || h > 230 || w > 650 || w / h < 1 || density < .02 || density > .35 || g.parts > Math.max(30, w / 6)) continue;
+    const box = { x: g.x0 / D, y: g.y0 / D, w: w / D, h: h / D, blue: g.blue > g.n * .4 };
+    const cursive = g.longest / w, context = near(box, labels, 70);
+    if (cursive >= .35 || ((box.blue || context) && cursive >= .2)) found.push(box);
+  }
+  // espacios para firmar sin firma: una etiqueta "Firma" con una raya cerca y nada escrito encima
+  const empty = [];
+  for (const t of labels) {
+    const zone = { x: t.x - 60, y: t.y - t.size - 80, w: t.w + 280, h: t.size + 100 };
+    const inZone = b => b.x < zone.x + zone.w && b.x + b.w > zone.x && b.y < zone.y + zone.h && b.y + (b.h ?? 0) > zone.y;
+    const rule = rules.find(r => inZone({ ...r, h: 1 })) ?? (/_{4,}/.test(t.str) ? { x: t.x, y: t.y, w: t.w } : null);
+    if (!rule || found.some(inZone)) continue;
+    if (empty.some(e => Math.abs(e.x - rule.x) < 20 && Math.abs(e.y - rule.y) < 20)) continue;
+    empty.push({ x: rule.x, y: rule.y - 40, w: Math.max(rule.w, 80), h: 44, label: t.str.slice(0, 60) });
+  }
+  return { found, empty };
+}
+// revisa una página: con el texto del PDF o del OCR
+async function checkSignatures(p) {
+  const s = 150 / 72, canvas = await renderFull({ ...p, anns: p.anns.filter(a => a.type === 'redact' || a.type === 'white') }, s);
+  const words = [];
+  for (const it of await textItems(p)) {
+    if (it.sig) continue;
+    if (it.words?.length) for (const w of it.words) words.push({ x: w.x, y: it.y, w: w.w, size: it.size, str: it.str, sure: (w.c ?? 100) >= 70 && /[\p{L}\d]{2,}/u.test(w.str) });
+    else words.push({ x: it.x, y: it.y, w: it.w, size: it.size, str: it.str, sure: true });
+  }
+  const r = findSignatures(canvas, s, words);
+  p.sigs = { rot: totalRot(p), view: p.view.join(), ...r };
+  return r;
+}
+// recuadros en pantalla (no se guardan en el PDF)
+function drawSigs(p, svg) {
+  if (!p.sigs || p.sigs.rot !== totalRot(p) || p.sigs.view !== p.view.join()) return;
+  for (const [list_, cls, text] of [[p.sigs.found, 'sig', 'Firma'], [p.sigs.empty, 'nosig', '¿Falta firma?']])
+    for (const b of list_) {
+      el('rect', { class: cls, x: b.x - 3, y: b.y - 3, width: b.w + 6, height: b.h + 6, rx: 4 }, svg);
+      el('text', { class: cls, x: b.x - 2, y: b.y - 6, 'font-size': 9 }, svg).textContent = text;
+    }
+}
+async function reviewSignatures() {
+  if (!pages.length) return;
+  const rows = [];
+  let total = 0, missing = 0;
+  try {
+    for (const [n, p] of pages.entries()) {
+      status(`Buscando firmas: página ${n + 1} de ${pages.length}…`);
+      const r = await checkSignatures(p);
+      total += r.found.length; missing += r.empty.length;
+      if (r.found.length) rows.push(`<blockquote data-page="${n + 1}">Página ${n + 1}: ${r.found.length} firma(s)${r.found.some(b => b.blue) ? ' (tinta azul)' : ''}</blockquote>`);
+      for (const e of r.empty) rows.push(`<blockquote data-page="${n + 1}" class="del">Página ${n + 1}: posible espacio sin firmar<br><small>${esc(e.label)}</small></blockquote>`);
+    }
+  } catch (e) { console.error(e); return alert('No se pudieron revisar las firmas: ' + e.message); }
+  drawAll();
+  status(`Firmas: ${total} encontrada(s)${missing ? `, ${missing} espacio(s) posiblemente sin firmar` : ''}.`);
+  await dialog('Revisar firmas', `${rows.length ? `<div class="out cmp">${rows.join('')}</div>` : '<p>No encontré firmas a mano ni espacios para firmar.</p>'}
+    <p style="color:var(--mut)">Se marcan en la página con un recuadro (no se guarda en el PDF). La detección es aproximada: revisa tú el documento. No comprueba si la firma es auténtica.</p>`,
+    el_ => el_.querySelectorAll('[data-page]').forEach(q => q.onclick = () => { $('#dlg').close('cancel'); const p = pages[q.dataset.page - 1]; if (p) setCurrent(p.id, true); }));
+}

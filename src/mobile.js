@@ -70,7 +70,7 @@ if (isMobile) {
   button(bar, 'draw', 'Marcar', sheet('Marcar', [['highlight', 'Resaltar', useTool('highlight')], ['note', 'Nota adhesiva', () => quick('note')], ['draw', 'Lápiz', useTool('pen')],
     ['line', 'Línea', useTool('line')], ['arrow', 'Flecha', useTool('arrow')], ['rect', 'Rectángulo', useTool('rect')]]), 'mMark');
   button(bar, 'sign', 'Firmar', sheet('Rellenar y firmar', [['sign', 'Firmas y sellos', click('#bSign')], ['date', 'Poner fecha', () => quick('date')], ['check', 'Marcar con ✓', () => quick('check')],
-    ['cross', 'Marcar con ✗', () => quick('cross')], ['pages', 'Rúbrica en todas las páginas', () => rubric()], ['text', 'Poner iniciales', () => quick('initials')], ['card', 'Poner mis datos', () => myDataMenu()], ['form', 'Llenar formulario', click('#bForm')], ['text', 'Escribir encima', useTool('text')]]), 'mFirm');
+    ['cross', 'Marcar con ✗', () => quick('cross')], ['pages', 'Rúbrica en todas las páginas', () => rubric()], ['text', 'Poner iniciales', () => quick('initials')], ['card', 'Poner mis datos', () => myDataMenu()], ['form', 'Llenar formulario', click('#bForm')], ['check', 'Revisar firmas', () => reviewSignatures()], ['text', 'Escribir encima', useTool('text')]]), 'mFirm');
   button(bar, 'wand', 'Asistente', () => assistant(), 'mAssist');
   button(bar, 'pages', 'Páginas', () => body.classList.toggle('side-open'), 'mPages');
   button(bar, 'more', 'Más', () => moreMenu(), 'mMore');
@@ -123,7 +123,7 @@ if (isMobile) {
   }).observe($('#status'), { childList: true, characterData: true, subtree: true });
 
   /* ---------- inicio y recientes ---------- */
-  $('#mHome').innerHTML = `<header><h1>Editor PDF</h1><input type="search" id="mFilter" placeholder="Buscar en recientes"></header>
+  $('#mHome').innerHTML = `<header><h1 id="mLogo"><span class="mark">PDF</span><span><b>Editor PDF</b><small>by Andres HV</small></span></h1><input type="search" id="mFilter" placeholder="Buscar en recientes"></header>
     <div id="mActions"></div><div id="mFolders"></div><div id="mList"></div><button type="button" id="mFab">+ Abrir PDF</button>`;
   const actions = $('#mActions');
   button(actions, 'open', 'Abrir archivo', () => pick(true));
@@ -1804,7 +1804,7 @@ if (isMobile) {
         ['export', 'Exportar a imagen, texto o Word', click('#bExport')], ['print', 'Imprimir', () => printDocument()]]],
       ['Seguridad', [['lock', 'Poner contraseña', () => saveOptions('password')], ['unlock', 'Quitar contraseña', () => removePassword()],
         ['water', 'Marca "Solo para trámite de…"', () => procedureMark()], ['water', 'Marca de agua', click('#bMark')]]],
-      ['Herramientas', [['scan', 'Mejorar escaneo', click('#bScan')], ['qr', 'Leer códigos QR', () => readQr()], ['table', 'Comparar con otro PDF', () => compare()]]],
+      ['Herramientas', [['scan', 'Mejorar escaneo', click('#bScan')], ['qr', 'Leer códigos QR', () => readQr()], ['table', 'Comparar con otro PDF', () => compare()], ['sign', 'Revisar firmas', () => reviewSignatures()]]],
     ];
     const items = groups.flatMap(([, list_]) => list_).map(([ic, label, action]) => [ic, label, () => { remember(label); action(); }]);
     const recent = used().map(l => items.find(i => i[1] === l)).filter(Boolean);
